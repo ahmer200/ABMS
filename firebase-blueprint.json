@@ -1,0 +1,295 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Shop user or Super Admin account metadata with security preferences and password recovery hash.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mobile": { "type": "string", "minLength": 6, "maxLength": 25 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "role": { "type": "string", "enum": ["super_admin", "shop_owner", "staff"] },
+        "biometricEnabled": { "type": "boolean" },
+        "lockTimerSeconds": { "type": "number" },
+        "pinHash": { "type": "string", "maxLength": 128 },
+        "screenCaptureBlocked": { "type": "boolean" },
+        "passwordHash": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "mobile", "email", "shopId", "role", "biometricEnabled", "lockTimerSeconds", "screenCaptureBlocked", "createdAt", "updatedAt"]
+    },
+    "Shop": {
+      "title": "Shop",
+      "description": "Isolated tenant shop workspace with subscription plan and expiry dates.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "ownerMobile": { "type": "string", "minLength": 6, "maxLength": 25 },
+        "plan": { "type": "string", "enum": ["trial", "monthly", "yearly", "lifetime_pro"] },
+        "subscriptionStatus": { "type": "string", "enum": ["trial", "active", "expired"] },
+        "trialStartDate": { "type": "string", "maxLength": 40 },
+        "subscriptionStartDate": { "type": "string", "maxLength": 40 },
+        "subscriptionEndDate": { "type": "string", "maxLength": 40 },
+        "currentRatePkr": { "type": "number" },
+        "defaultCdPercent": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "shopName", "ownerUid", "ownerName", "ownerEmail", "ownerMobile", "plan", "subscriptionStatus", "trialStartDate", "subscriptionStartDate", "subscriptionEndDate", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "20-column ABMS Inventory Master Table SKU record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "skuId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "skuName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "size": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "maxLength": 80 },
+        "subCategory": { "type": "string", "maxLength": 80 },
+        "color": { "type": "string", "maxLength": 64 },
+        "shape": { "type": "string", "maxLength": 64 },
+        "oneTp": { "type": "number" },
+        "itemUnit": { "type": "string", "enum": ["Pcs", "G"] },
+        "batchNo": { "type": "string", "maxLength": 64 },
+        "cent": { "type": "number" },
+        "fridge": { "type": "string", "maxLength": 64 },
+        "openingWeight": { "type": "number" },
+        "openingPieces": { "type": "number" },
+        "currentStockWeight": { "type": "number" },
+        "currentStockPieces": { "type": "number" },
+        "costPrice": { "type": "number" },
+        "salePrice": { "type": "number" },
+        "recPurDate": { "type": "string", "maxLength": 40 },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "itemAmountRmb": { "type": "number" },
+        "itemWeightKg": { "type": "number" },
+        "batchFridgeRmb": { "type": "number" },
+        "batchTotalWeightKg": { "type": "number" },
+        "fridgePerKgRmb": { "type": "number" },
+        "fridgeForItemRmb": { "type": "number" },
+        "totalCostRmb": { "type": "number" },
+        "purchaseRatePkr": { "type": "number" },
+        "purchaseRateLocked": { "type": "boolean" },
+        "profitPercent": { "type": "number" },
+        "gPercent": { "type": "number" },
+        "purchaseCostPkr": { "type": "number" },
+        "purchaseTotalPkr": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "skuId", "skuName", "itemUnit", "openingWeight", "openingPieces", "currentStockWeight", "currentStockPieces", "costPrice", "salePrice", "recPurDate", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer Master record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mobile": { "type": "string", "minLength": 6, "maxLength": 25 },
+        "address": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "name", "mobile", "address", "city", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Supplier Master record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mobile": { "type": "string", "minLength": 6, "maxLength": 25 },
+        "address": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "name", "mobile", "address", "createdAt", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Sales Invoice with Pending (editable) and Dispatched/Printed (permanently locked) status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "invoiceNo": { "type": "number" },
+        "orderNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "maxLength": 40 },
+        "recDate": { "type": "string", "maxLength": 40 },
+        "counter": { "type": "string", "maxLength": 64 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerMobile": { "type": "string", "maxLength": 25 },
+        "billingAddress": { "type": "string", "maxLength": 350 },
+        "cdPercent": { "type": "number" },
+        "gPercent": { "type": "number" },
+        "items": { "type": "array" },
+        "goodsAmountTotal": { "type": "number" },
+        "courierCharges": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "DISPATCHED"] },
+        "locked": { "type": "boolean" },
+        "dispatchedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "invoiceNo", "orderNo", "date", "customerName", "billingAddress", "items", "goodsAmountTotal", "courierCharges", "grandTotal", "status", "locked", "createdAt", "updatedAt"]
+    },
+    "CreditNote": {
+      "title": "CreditNote",
+      "description": "Admin-only return / credit note issued against a locked dispatched invoice.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "invoiceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "creditAmount": { "type": "number" },
+        "items": { "type": "array" },
+        "createdByEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "invoiceId", "orderNo", "reason", "creditAmount", "items", "createdByEmail", "createdAt"]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "Purchase entry record linked to supplier and inventory updates.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "supplierMobile": { "type": "string", "maxLength": 25 },
+        "supplierAddress": { "type": "string", "maxLength": 300 },
+        "purchaseInvoiceNo": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "recPurDate": { "type": "string", "maxLength": 40 },
+        "batchNo": { "type": "string", "maxLength": 64 },
+        "fridge": { "type": "string", "maxLength": 64 },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "batchFridgeRmb": { "type": "number" },
+        "batchTotalWeightKg": { "type": "number" },
+        "fridgePerKgRmb": { "type": "number" },
+        "purchaseRatePkr": { "type": "number" },
+        "items": { "type": "array" },
+        "totalAmount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "supplierName", "purchaseInvoiceNo", "recPurDate", "items", "totalAmount", "createdAt", "updatedAt"]
+    },
+    "StockLoss": {
+      "title": "StockLoss",
+      "description": "Lost or damaged inventory quantity entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "skuId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "skuName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "itemUnit": { "type": "string", "enum": ["Pcs", "G"] },
+        "quantity": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 200 },
+        "date": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "skuId", "skuName", "itemUnit", "quantity", "date", "createdAt"]
+    },
+    "PaymentProof": {
+      "title": "PaymentProof",
+      "description": "Subscription payment proof submitted by shop owner for Super Admin review.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "ownerMobile": { "type": "string", "maxLength": 25 },
+        "plan": { "type": "string", "enum": ["monthly", "yearly"] },
+        "amountPkr": { "type": "number" },
+        "method": { "type": "string", "enum": ["JazzCash", "EasyPaisa", "Bank Transfer", "Cash to Admin"] },
+        "transactionId": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "screenshotDataUrl": { "type": "string", "maxLength": 350000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewedBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "ownerName", "plan", "amountPkr", "method", "transactionId", "status", "createdAt", "updatedAt"]
+    },
+    "AppVersionMeta": {
+      "title": "AppVersionMeta",
+      "description": "Live app version metadata for automatic update notifications.",
+      "type": "object",
+      "properties": {
+        "latestVersion": { "type": "string", "maxLength": 24 },
+        "buildNumber": { "type": "number" },
+        "releaseNotes": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["latestVersion", "buildNumber", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Authenticated shop user and owner accounts isolated by UID."
+    },
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/Shop" },
+      "description": "Isolated tenant shop profiles and subscription statuses."
+    },
+    "/shops/{shopId}/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "20-column Gemstone/Jewelry inventory master records."
+    },
+    "/shops/{shopId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Shop customer master directory."
+    },
+    "/shops/{shopId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Shop supplier master directory."
+    },
+    "/shops/{shopId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Sales invoices with immutable terminal lock upon Dispatch/Print."
+    },
+    "/shops/{shopId}/creditNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/CreditNote" },
+      "description": "Admin-only credit notes against locked dispatched invoices."
+    },
+    "/shops/{shopId}/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "Purchase entries and supplier invoices."
+    },
+    "/shops/{shopId}/stockLosses/{lossId}": {
+      "schema": { "$ref": "#/entities/StockLoss" },
+      "description": "Damaged or lost stock adjustment entries."
+    },
+    "/shops/{shopId}/paymentProofs/{proofId}": {
+      "schema": { "$ref": "#/entities/PaymentProof" },
+      "description": "Subscription payment proof records for Super Admin approval."
+    },
+    "/meta/{docId}": {
+      "schema": { "$ref": "#/entities/AppVersionMeta" },
+      "description": "App auto-update version metadata."
+    }
+  }
+}

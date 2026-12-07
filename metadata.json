@@ -1,0 +1,6 @@
+{
+  "name": "ABMS — Aqsa Business Management System",
+  "description": "ABMS (Aqsa Business Management System) for Nazim Ahmer Nagina (N.A GEMS), Hyderabad. Inventory, Sales Invoicing, Purchase Entry, Offline-First Firebase Sync & Stock Reports. Developed by Ahmer Iqbal.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

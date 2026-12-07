@@ -1,0 +1,269 @@
+@import "tailwindcss";
+
+:root {
+  --abms-bg: #0A1428;
+  --abms-card: #12233F;
+  --abms-gold: #D4AF37;
+  --abms-gold-bright: #F3CE68;
+  --abms-text: #CBD5E1;
+  --abms-muted: #94A3B8;
+  --abms-data: #F8FAFC;
+  --abms-border: rgba(212, 175, 55, 0.45);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #0A1428;
+    color: #CBD5E1;
+    font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+    min-height: 100%;
+    letter-spacing: 0.01em;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    text-wrap: balance;
+    color: #F3CE68;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  label {
+    color: #CBD5E1;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea {
+    background-color: #12233F;
+    color: #F8FAFC;
+    border-color: rgba(212, 175, 55, 0.55);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #94A3B8;
+  }
+
+  thead th {
+    background-color: #12233F;
+    color: #CBD5E1;
+  }
+
+  tbody td {
+    color: #F8FAFC;
+  }
+}
+
+*,
+*::before,
+*::after {
+  animation: none !important;
+  box-shadow: none !important;
+}
+
+.font-display,
+.abms-gold-heading {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  text-wrap: balance;
+  color: #F3CE68;
+}
+
+/* Executive Login & Auth Controls */
+.abms-auth-cta {
+  background-color: #C5A059;
+  border: 1px solid rgba(232, 202, 134, 0.72);
+  color: #070E1C;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.abms-auth-cta:hover:not(:disabled) {
+  background-color: #D4B16A;
+  border-color: #E8CA86;
+  color: #070E1C;
+}
+
+.abms-auth-seg-active {
+  background-color: #1B2E4E;
+  border: 1px solid rgba(197, 160, 89, 0.65);
+  color: #F8FAFC;
+  font-weight: 600;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.abms-auth-seg-idle {
+  background-color: #0A1324;
+  border: 1px solid #223557;
+  color: #94A3B8;
+  font-weight: 500;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.abms-auth-seg-idle:hover:not(:disabled) {
+  background-color: #13233E;
+  border-color: #334C78;
+  color: #E2E8F0;
+}
+
+.abms-auth-utility {
+  background-color: #13223C;
+  border: 1px solid #2B4168;
+  color: #E2E8F0;
+  font-weight: 600;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.abms-auth-utility:hover:not(:disabled) {
+  background-color: #1B2F52;
+  border-color: rgba(197, 160, 89, 0.65);
+  color: #F8FAFC;
+}
+
+.abms-auth-input {
+  -webkit-touch-callout: none !important;
+}
+
+/* Executive Button Hierarchy: Brushed Satin Gold Primary + Slate-Navy Secondary + Emerald WhatsApp + Crimson Danger */
+button[class*="bg-[#D4AF37]"],
+button[class*="bg-[#FFD700]"],
+.abms-gold-btn {
+  background-color: #C9A348 !important;
+  border-color: rgba(243, 206, 104, 0.72) !important;
+  color: #081020 !important;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+button[class*="bg-[#D4AF37]"]:hover:not(:disabled),
+button[class*="bg-[#FFD700]"]:hover:not(:disabled),
+.abms-gold-btn:hover:not(:disabled) {
+  background-color: #DDBB64 !important;
+  border-color: #F3CE68 !important;
+  color: #081020 !important;
+}
+
+.abms-btn-secondary {
+  background-color: #162B4D;
+  border: 1px solid rgba(212, 175, 55, 0.42);
+  color: #E2E8F0;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.abms-btn-secondary:hover:not(:disabled) {
+  background-color: #1E3863;
+  border-color: rgba(243, 206, 104, 0.78);
+  color: #F3CE68;
+}
+
+.abms-btn-whatsapp {
+  background-color: #12382B;
+  border: 1px solid rgba(52, 211, 153, 0.48);
+  color: #A7F3D0;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.abms-btn-whatsapp:hover:not(:disabled) {
+  background-color: #174A38;
+  border-color: rgba(110, 231, 183, 0.85);
+  color: #ECFDF5;
+}
+
+.abms-btn-danger {
+  background-color: #7F1D1D;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #FEE2E2;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.abms-btn-danger:hover:not(:disabled) {
+  background-color: #991B1B;
+  border-color: rgba(252, 165, 165, 0.8);
+  color: #FFFFFF;
+}
+
+.abms-tile-btn {
+  background-color: #12233F;
+  border: 1px solid rgba(212, 175, 55, 0.45);
+  color: #F8FAFC;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.abms-tile-btn:hover:not(:disabled) {
+  background-color: #1A3156;
+  border-color: #D4AF37;
+  color: #F3CE68;
+}
+
+.font-mono-num,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Custom Navy & Gold Scrollbar for Excel-style wide grids */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0A1428;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(212, 175, 55, 0.45);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #D4AF37;
+}
+
+/* Screen capture / privacy shield deterrent mode */
+body.abms-privacy-shield {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+select {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-touch-callout: default !important;
+}
+
+body.abms-privacy-shield.abms-window-blurred #abms-app-shell {
+  filter: blur(14px);
+  pointer-events: none;
+}
+
+@media print {
+  body.abms-privacy-shield * {
+    visibility: hidden !important;
+  }
+}
