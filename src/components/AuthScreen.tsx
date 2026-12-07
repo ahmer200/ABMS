@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, KeyRound, Lock, Mail, Phone, ShieldCheck, UserPlus } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Lock, Mail, Phone, ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { useAbms } from '../context/AbmsContext';
-import { APP_FULL_NAME, APP_SHORT_NAME, BUSINESS_INFO } from '../types/abms';
+import { APP_FULL_NAME, BUSINESS_INFO } from '../types/abms';
 import { normalizePakistanMobile } from '../utils/crypto';
 import { AbmsLogo, DeveloperFooter } from './AbmsBranding';
 
 type AuthMode = 'login' | 'signup' | 'forgot';
-type LoginChannel = 'mobile' | 'email';
+type LoginChannel = 'mobile' | 'email' | 'employee';
 type MobileMethod = 'password' | 'otp';
 type PasteKind = 'mobile' | 'email' | 'password' | 'otp' | 'text';
 type PasteFieldKey =
@@ -15,6 +15,7 @@ type PasteFieldKey =
   | 'password'
   | 'otp'
   | 'email'
+  | 'employeeCode'
   | 'fullName'
   | 'shopName'
   | 'signupMobile'
@@ -30,6 +31,7 @@ export const AuthScreen: React.FC = () => {
     pendingGoogleOwner,
     loginWithEmail,
     loginWithMobilePassword,
+    loginWithEmployeeCode,
     requestMobileOtp,
     loginWithMobileOtp,
     loginWithGoogle,
@@ -47,6 +49,7 @@ export const AuthScreen: React.FC = () => {
   // Login fields
   const [mobileInput, setMobileInput] = useState('+92');
   const [emailInput, setEmailInput] = useState('');
+  const [employeeCodeInput, setEmployeeCodeInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [otpInput, setOtpInput] = useState('');
@@ -81,6 +84,7 @@ export const AuthScreen: React.FC = () => {
 
   const mobileRef = useRef<HTMLInputElement | null>(null);
   const emailRef = useRef<HTMLInputElement | null>(null);
+  const employeeCodeRef = useRef<HTMLInputElement | null>(null);
   const passwordRef = useRef<HTMLInputElement | null>(null);
   const otpRef = useRef<HTMLInputElement | null>(null);
   const proPasswordRef = useRef<HTMLInputElement | null>(null);
@@ -275,6 +279,11 @@ export const AuthScreen: React.FC = () => {
     setInfoMsg(null);
     setBusy(true);
     try {
+      if (channel === 'employee') {
+        const res = await loginWithEmployeeCode(employeeCodeInput, rememberMe);
+        if (!res.ok) setErrorMsg(res.error || 'Invalid employee access code.');
+        return;
+      }
       if (channel === 'email') {
         const res = await loginWithEmail(emailInput, passwordInput, rememberMe);
         if (!res.ok) setErrorMsg(res.error || 'Email login failed.');
@@ -351,10 +360,7 @@ export const AuthScreen: React.FC = () => {
           {/* Header with Crisp Typographic Hierarchy */}
           <div className="flex flex-col items-center text-center border-b border-[#223557] pb-5">
             <AbmsLogo size={84} />
-            <h1 className="mt-4 text-2xl sm:text-[28px] font-bold tracking-tight text-[#F8FAFC]">
-              {APP_SHORT_NAME}
-            </h1>
-            <p className="mt-0.5 text-sm font-semibold text-[#D6B46C]">{APP_FULL_NAME}</p>
+            <p className="mt-3 text-sm font-semibold text-[#D6B46C]">{APP_FULL_NAME}</p>
             <p className="mt-1 text-xs font-medium text-[#94A3B8]">{BUSINESS_INFO.companyName}</p>
           </div>
 
@@ -506,8 +512,8 @@ export const AuthScreen: React.FC = () => {
             </form>
           ) : mode === 'login' && (
             <form onSubmit={handleLoginSubmit} className="mt-5 space-y-4">
-              {/* Mobile vs Email selector */}
-              <div className="grid grid-cols-2 gap-2">
+              {/* Mobile vs Email vs Employee Code selector */}
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -515,11 +521,11 @@ export const AuthScreen: React.FC = () => {
                     setPasteMenuField(null);
                     setErrorMsg(null);
                   }}
-                  className={`min-h-[44px] flex items-center justify-center gap-2 rounded-xl text-sm whitespace-nowrap shrink-0 ${
+                  className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs sm:text-sm whitespace-nowrap shrink-0 ${
                     channel === 'mobile' ? 'abms-auth-seg-active' : 'abms-auth-seg-idle'
                   }`}
                 >
-                  <Phone className="h-4 w-4 text-[#D6B46C]" />
+                  <Phone className="h-3.5 w-3.5 text-[#D6B46C]" />
                   Mobile (+92)
                 </button>
                 <button
@@ -529,16 +535,57 @@ export const AuthScreen: React.FC = () => {
                     setPasteMenuField(null);
                     setErrorMsg(null);
                   }}
-                  className={`min-h-[44px] flex items-center justify-center gap-2 rounded-xl text-sm whitespace-nowrap shrink-0 ${
+                  className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs sm:text-sm whitespace-nowrap shrink-0 ${
                     channel === 'email' ? 'abms-auth-seg-active' : 'abms-auth-seg-idle'
                   }`}
                 >
-                  <Mail className="h-4 w-4 text-[#D6B46C]" />
-                  Email Address
+                  <Mail className="h-3.5 w-3.5 text-[#D6B46C]" />
+                  Email
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChannel('employee');
+                    setPasteMenuField(null);
+                    setErrorMsg(null);
+                  }}
+                  className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs sm:text-sm whitespace-nowrap shrink-0 ${
+                    channel === 'employee' ? 'abms-auth-seg-active' : 'abms-auth-seg-idle'
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5 text-[#D6B46C]" />
+                  Staff Code
                 </button>
               </div>
 
-              {channel === 'mobile' ? (
+              {channel === 'employee' ? (
+                <div>
+                  <label className="block text-xs font-semibold text-[#CBD5E1] mb-1.5">
+                    Owner-Issued Employee Access Code
+                  </label>
+                  <div className="relative">
+                    {renderPasteMenu('employeeCode', setEmployeeCodeInput, 'text', employeeCodeRef)}
+                    <input
+                      ref={employeeCodeRef}
+                      type="text"
+                      spellCheck={false}
+                      value={employeeCodeInput}
+                      onChange={(e) => {
+                        setPasteMenuField(null);
+                        setEmployeeCodeInput(e.target.value.toUpperCase());
+                      }}
+                      onPaste={(e) => handleNativePaste(e, setEmployeeCodeInput, 'text')}
+                      {...getLongPressHandlers('employeeCode')}
+                      placeholder="e.g. NA-EMP-4829"
+                      required
+                      className="abms-auth-input w-full min-h-[44px] rounded-xl border border-[#263B5E] bg-[#091224] px-3.5 text-sm font-mono-num uppercase text-[#F8FAFC] placeholder:text-[#64748B] focus:border-[#C5A059] focus:outline-none"
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-[#94A3B8]">
+                    Accesses only the inventory and modules enabled by your shop owner.
+                  </p>
+                </div>
+              ) : channel === 'mobile' ? (
                 <>
                   <div>
                     <label className="block text-xs font-semibold text-[#CBD5E1] mb-1.5">

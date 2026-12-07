@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Eye, KeyRound, ShieldCheck, Store, XCircle } from 'lucide-react';
+import { CheckCircle2, Eye, KeyRound, Lock, ShieldCheck, Store, ToggleLeft, ToggleRight, XCircle } from 'lucide-react';
 import { useAbms } from '../context/AbmsContext';
-import { SubscriptionPlan } from '../types/abms';
+import { SensitiveScreenKey, SubscriptionPlan } from '../types/abms';
 import { formatMoneyPkr } from '../utils/crypto';
 
 export const AdminPanelView: React.FC = () => {
@@ -15,6 +15,8 @@ export const AdminPanelView: React.FC = () => {
     adminReviewPaymentProof,
     adminUpdateShopSubscription,
     adminResetUserPassword,
+    getScreenAccessUsersList,
+    setUserScreenPermission,
   } = useAbms();
 
   const [previewImg, setPreviewImg] = useState<string | null>(null);
@@ -286,6 +288,91 @@ export const AdminPanelView: React.FC = () => {
                   </td>
                 </tr>
               ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Per-User Admin Allow Matrix for Sensitive Screens */}
+      <div className="rounded-xl border border-[#D4AF37] bg-[#12233F] p-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <Lock className="h-5 w-5 text-[#F3CE68]" />
+          <div>
+            <h3 className="text-base font-extrabold text-[#F3CE68]">
+              Admin Allow — Sensitive Screens Access (Per-User ON / OFF)
+            </h3>
+            <p className="text-xs text-[#CBD5E1]">
+              Har user ke liye alag alag Allow ON/OFF karein. OFF hone par user ko &quot;This is Private - Admin ne Allow nahi kiya&quot; dikhega.
+            </p>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto rounded-lg border border-[#D4AF37]/40 bg-[#0A1428]">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[#D4AF37] bg-[#12233F] text-[#CBD5E1]">
+              <tr>
+                <th className="p-2.5">User / Staff Code</th>
+                <th className="p-2.5 text-center">Amount In Hand</th>
+                <th className="p-2.5 text-center">Customer Balance / Khata</th>
+                <th className="p-2.5 text-center">Monthly Payments</th>
+                <th className="p-2.5 text-center">Not Refunded Expense</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#D4AF37]/20 bg-[#0A1428] text-[#F8FAFC]">
+              {getScreenAccessUsersList().length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-5 text-center text-[#CBD5E1]">
+                    No non-admin users or employee codes registered yet.
+                  </td>
+                </tr>
+              ) : (
+                getScreenAccessUsersList().map((target) => (
+                  <tr key={target.key} className="hover:bg-[#12233F]/50">
+                    <td className="p-2.5">
+                      <div className="font-bold text-[#F8FAFC]">{target.label}</div>
+                      <div className="text-[11px] text-[#CBD5E1]">{target.subtitle}</div>
+                    </td>
+                    {(
+                      [
+                        'amountInHand',
+                        'customerKhata',
+                        'monthlyPayments',
+                        'notRefundedExpense',
+                      ] as SensitiveScreenKey[]
+                    ).map((sk) => {
+                      const on = Boolean(target.permissions?.[sk]);
+                      return (
+                        <td key={sk} className="p-2.5 text-center">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await setUserScreenPermission(target.key, sk, !on);
+                              setToast(
+                                `${target.label}: ${sk} access turned ${!on ? 'ON' : 'OFF'}.`
+                              );
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-extrabold ${
+                              on
+                                ? 'border-emerald-400 bg-emerald-700 text-white'
+                                : 'border-red-400/60 bg-[#12233F] text-red-200'
+                            }`}
+                          >
+                            {on ? (
+                              <>
+                                <ToggleRight className="h-3.5 w-3.5" /> ON
+                              </>
+                            ) : (
+                              <>
+                                <ToggleLeft className="h-3.5 w-3.5" /> OFF
+                              </>
+                            )}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

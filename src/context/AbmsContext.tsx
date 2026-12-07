@@ -24,19 +24,36 @@ import {
 } from 'firebase/firestore';
 import { applyAuthPersistence, auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
+  CashAccount,
+  CashAccountGroup,
+  CashAccountTransaction,
   CreditNote,
   Customer,
+  DEFAULT_AED_RATE_PKR,
   DEFAULT_CD_PERCENT,
   DEFAULT_CURRENT_RATE_PKR,
   DEFAULT_G_PERCENT,
   DEFAULT_PROFIT_PERCENT,
   DEFAULT_PURCHASE_RATE_PKR,
+  EmployeeAccessCode,
   InventoryItem,
   Invoice,
+  KhataEntry,
+  NotRefundedExpense,
   PaymentMethod,
   PaymentProof,
+  PaymentReminder,
   PendingSyncOperation,
   Purchase,
+  PurchaseOrder,
+  PurchaseOrderLineItem,
+  PurchaseOrderStatus,
+  ScreenPermissionMap,
+  SensitiveScreenKey,
+  Shipment,
+  ShipmentPartyItem,
+  ShipmentPayment,
+  ShipmentStatus,
   Shop,
   ShopDataset,
   StockLoss,
@@ -45,6 +62,7 @@ import {
   SUPER_ADMIN_EMAIL,
   SUPER_ADMIN_MOBILE,
   Supplier,
+  ThemeMode,
   UserAccount,
 } from '../types/abms';
 import {
@@ -67,11 +85,14 @@ import {
   loadLastActivityTimestamp,
   loadShopDataset,
   loadSyncQueue,
+  loadThemeMode,
+  normalizeShopDataset,
   saveAccountsRegistry,
   saveActiveSessionMeta,
   saveLastActivityTimestamp,
   saveShopDataset,
   saveSyncQueue,
+  saveThemeMode,
 } from '../utils/localDb';
 
 export interface SubscriptionAccessInfo {
@@ -106,6 +127,8 @@ interface AbmsContextValue {
   isAppLocked: boolean;
   expiryWarningDismissed: boolean;
   dismissExpiryWarning: () => void;
+  themeMode: ThemeMode;
+  toggleThemeMode: (next?: ThemeMode) => void;
 
   // Admin overview datasets
   allUsers: UserAccount[];
@@ -125,6 +148,7 @@ interface AbmsContextValue {
     password: string,
     rememberMe: boolean
   ) => Promise<{ ok: boolean; error?: string }>;
+  loginWithEmployeeCode: (code: string, rememberMe: boolean) => Promise<{ ok: boolean; error?: string }>;
   requestMobileOtp: (mobile: string) => Promise<{ ok: boolean; otp?: string; error?: string }>;
   loginWithMobileOtp: (mobile: string, otp: string, rememberMe: boolean) => Promise<{ ok: boolean; error?: string }>;
   loginWithGoogle: (rememberMe: boolean) => Promise<{ ok: boolean; error?: string; needsProPassword?: boolean }>;
@@ -153,15 +177,22 @@ interface AbmsContextValue {
   verifyUserPin: (pin: string) => Promise<boolean>;
 
   // Business Data Actions
-  updateShopRates: (patch: { currentRatePkr?: number; defaultCdPercent?: number }) => Promise<void>;
+  updateShopRates: (patch: {
+    currentRatePkr?: number;
+    defaultCdPercent?: number;
+    rmbRatePkr?: number;
+    aedRatePkr?: number;
+  }) => Promise<void>;
   saveInventoryItem: (item: Omit<InventoryItem, 'id' | 'shopId' | 'createdAt' | 'updatedAt'> & { id?: string }) => Promise<void>;
   deleteInventoryItems: (ids: string[]) => Promise<void>;
   saveCustomer: (cust: Omit<Customer, 'id' | 'shopId' | 'createdAt' | 'updatedAt'> & { id?: string }) => Promise<Customer>;
+  toggleCustomerAccess: (customerId: string) => Promise<void>;
   deleteCustomer: (id: string) => Promise<void>;
   saveSupplier: (sup: Omit<Supplier, 'id' | 'shopId' | 'createdAt' | 'updatedAt'> & { id?: string }) => Promise<Supplier>;
   deleteSupplier: (id: string) => Promise<void>;
   saveInvoice: (inv: Omit<Invoice, 'id' | 'shopId' | 'createdAt' | 'updatedAt'> & { id?: string }) => Promise<Invoice>;
   dispatchAndLockInvoice: (invoiceId: string) => Promise<Invoice | null>;
+  markInvoiceReminderDone: (invoiceId: string) => Promise<void>;
   deletePendingInvoice: (invoiceId: string) => Promise<{ ok: boolean; error?: string }>;
   createAdminCreditNote: (payload: {
     invoiceId: string;
@@ -184,7 +215,68 @@ interface AbmsContextValue {
     >
   ) => Promise<Purchase>;
   deletePurchase: (purchaseId: string) => Promise<void>;
+  savePurchaseOrder: (
+    po: Omit<PurchaseOrder, 'id' | 'shopId' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => Promise<PurchaseOrder>;
+  updatePurchaseOrderStatus: (
+    poId: string,
+    patch: { status: PurchaseOrderStatus; followUpDate?: string; followUpNote?: string }
+  ) => Promise<void>;
+  receivePurchaseOrderItems: (
+    poId: string,
+    receivedMap: Record<string, number>
+  ) => Promise<{ updatedSkus: number; createdSkus: number }>;
+  deletePurchaseOrder: (poId: string) => Promise<void>;
   recordStockLoss: (loss: { skuId: string; quantity: number; reason: string; date: string }) => Promise<void>;
+
+  // Shipments Actions
+  saveShipment: (
+    shipment: Omit<Shipment, 'id' | 'shopId' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => Promise<Shipment>;
+  deleteShipment: (shipmentId: string) => Promise<void>;
+  updateShipmentStatus: (shipmentId: string, status: ShipmentStatus) => Promise<void>;
+  addShipmentPartyItem: (shipmentId: string, item: Omit<ShipmentPartyItem, 'id'>) => Promise<void>;
+  addShipmentPayment: (shipmentId: string, payment: Omit<ShipmentPayment, 'id'>) => Promise<void>;
+
+  // Customer Khata Actions
+  saveKhataEntry: (
+    entry: Omit<KhataEntry, 'id' | 'shopId' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => Promise<KhataEntry>;
+  deleteKhataEntry: (entryId: string) => Promise<void>;
+
+  // Dashboard Payment Reminders
+  savePaymentReminder: (
+    reminder: Omit<PaymentReminder, 'id' | 'shopId' | 'createdAt' | 'updatedAt' | 'done'> & { id?: string; done?: boolean }
+  ) => Promise<PaymentReminder>;
+  markPaymentReminderDone: (reminderId: string) => Promise<void>;
+  deletePaymentReminder: (reminderId: string) => Promise<void>;
+
+  // Employee Access Code Actions
+  saveEmployeeCode: (
+    code: Omit<EmployeeAccessCode, 'id' | 'shopId' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => Promise<EmployeeAccessCode>;
+  toggleEmployeeCode: (id: string) => Promise<void>;
+  deleteEmployeeCode: (id: string) => Promise<void>;
+
+  // Amount In Hand (MZN Banks, Banks 1-3, Dasti Persons, Cash 1-2)
+  saveCashAccount: (payload: { id?: string; group: CashAccountGroup; name: string; initialBalancePkr?: number }) => Promise<CashAccount>;
+  adjustCashAccountBalance: (
+    accountId: string,
+    payload: { type: 'add' | 'remove'; amountPkr: number; date: string; note: string }
+  ) => Promise<void>;
+  deleteCashAccount: (accountId: string) => Promise<void>;
+
+  // Not Refunded Expense Actions
+  saveExpenseEntry: (
+    entry: Omit<NotRefundedExpense, 'id' | 'shopId' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => Promise<NotRefundedExpense>;
+  markExpenseRefunded: (expenseId: string, refundedDate?: string) => Promise<void>;
+  deleteExpenseEntry: (expenseId: string) => Promise<void>;
+
+  // Per-User Admin Allow Controls (Sensitive Screens)
+  hasScreenAccess: (screen: SensitiveScreenKey) => boolean;
+  setUserScreenPermission: (targetUserKey: string, screen: SensitiveScreenKey, allowed: boolean) => Promise<void>;
+  getScreenAccessUsersList: () => Array<{ key: string; label: string; subtitle: string; permissions: ScreenPermissionMap }>;
 
   // Subscription & Admin Actions
   submitSubscriptionPaymentProof: (payload: {
@@ -271,8 +363,27 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [isAppLocked, setIsAppLocked] = useState(false);
   const [expiryWarningDismissed, setExpiryWarningDismissed] = useState(false);
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode());
   const [proAuthToken, setProAuthToken] = useState<string | null>(null);
   const [pendingGoogleOwner, setPendingGoogleOwner] = useState<UserAccount | null>(null);
+
+  useEffect(() => {
+    saveThemeMode(themeMode);
+    if (typeof document !== 'undefined') {
+      const root = document.documentElement;
+      if (themeMode === 'night') {
+        root.classList.add('dark');
+        root.setAttribute('data-theme', 'night');
+      } else {
+        root.classList.remove('dark');
+        root.setAttribute('data-theme', 'day');
+      }
+    }
+  }, [themeMode]);
+
+  const toggleThemeMode = useCallback((next?: ThemeMode) => {
+    setThemeMode((prev) => next ?? (prev === 'night' ? 'day' : 'night'));
+  }, []);
 
   const [allUsers, setAllUsers] = useState<UserAccount[]>([]);
   const [allShops, setAllShops] = useState<Shop[]>([]);
@@ -565,8 +676,38 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const collectionsToSync: Array<keyof Pick<
       ShopDataset,
-      'inventory' | 'customers' | 'suppliers' | 'invoices' | 'creditNotes' | 'purchases' | 'stockLosses' | 'paymentProofs'
-    >> = ['inventory', 'customers', 'suppliers', 'invoices', 'creditNotes', 'purchases', 'stockLosses', 'paymentProofs'];
+      | 'inventory'
+      | 'customers'
+      | 'suppliers'
+      | 'invoices'
+      | 'creditNotes'
+      | 'purchases'
+      | 'purchaseOrders'
+      | 'stockLosses'
+      | 'paymentProofs'
+      | 'shipments'
+      | 'khataEntries'
+      | 'paymentReminders'
+      | 'employeeCodes'
+      | 'cashAccounts'
+      | 'notRefundedExpenses'
+    >> = [
+      'inventory',
+      'customers',
+      'suppliers',
+      'invoices',
+      'creditNotes',
+      'purchases',
+      'purchaseOrders',
+      'stockLosses',
+      'paymentProofs',
+      'shipments',
+      'khataEntries',
+      'paymentReminders',
+      'employeeCodes',
+      'cashAccounts',
+      'notRefundedExpenses',
+    ];
 
     const unsubscribers: Array<() => void> = [];
 
@@ -1064,6 +1205,63 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { ok: true };
   };
 
+  const loginWithEmployeeCode: AbmsContextValue['loginWithEmployeeCode'] = async (codeRaw, rememberMe) => {
+    const cleanCode = codeRaw.trim().toUpperCase();
+    if (!cleanCode) return { ok: false, error: 'Enter Employee Access Code issued by your shop owner.' };
+
+    await ensureSuperAdminSeeded();
+    const localShops = await loadAllLocalShops();
+    let matchedShopDs: ShopDataset | null = null;
+    let matchedEmp: EmployeeAccessCode | null = null;
+
+    for (const ds of localShops) {
+      const found = (ds.employeeCodes || []).find(
+        (ec) => ec.active && ec.code.trim().toUpperCase() === cleanCode
+      );
+      if (found) {
+        matchedShopDs = ds;
+        matchedEmp = found;
+        break;
+      }
+    }
+
+    if (!matchedShopDs || !matchedEmp) {
+      return { ok: false, error: 'Invalid or deactivated Employee Access Code.' };
+    }
+
+    const nowIso = new Date().toISOString();
+    const staffAccount: UserAccount = {
+      uid: `staff_${matchedEmp.id}`,
+      fullName: matchedEmp.employeeName,
+      mobile: matchedShopDs.shop.ownerMobile,
+      email: `staff+${matchedEmp.id}@staff.local`,
+      shopId: matchedShopDs.shop.shopId,
+      role: 'staff',
+      passwordHash: '',
+      biometricEnabled: false,
+      lockTimerSeconds: 300,
+      pinHash: '',
+      screenCaptureBlocked: false,
+      rememberMe,
+      employeeCode: matchedEmp.code,
+      allowedModules: matchedEmp.allowedModules,
+      inventoryScope: matchedEmp.inventoryScope,
+      allowedCategories: matchedEmp.allowedCategories,
+      hideCostPrice: matchedEmp.hideCostPrice,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    const accounts = await loadAccountsRegistry();
+    const idx = accounts.findIndex((a) => a.uid === staffAccount.uid);
+    if (idx >= 0) accounts[idx] = staffAccount;
+    else accounts.push(staffAccount);
+    await saveAccountsRegistry(accounts);
+
+    await activateSessionForUser(staffAccount, rememberMe, null);
+    return { ok: true };
+  };
+
   const requestMobileOtp: AbmsContextValue['requestMobileOtp'] = async (mobileRaw) => {
     await ensureSuperAdminSeeded();
     const accounts = await loadAccountsRegistry();
@@ -1469,6 +1667,27 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       for (const pur of alignedDs.purchases) {
         await enqueueSync({ shopId: alignedShop.shopId, collection: 'purchases', docId: pur.id, action: 'set', payload: pur as unknown as Record<string, unknown> });
       }
+      for (const po of alignedDs.purchaseOrders) {
+        await enqueueSync({ shopId: alignedShop.shopId, collection: 'purchaseOrders', docId: po.id, action: 'set', payload: po as unknown as Record<string, unknown> });
+      }
+      for (const sh of alignedDs.shipments) {
+        await enqueueSync({ shopId: alignedShop.shopId, collection: 'shipments', docId: sh.id, action: 'set', payload: sh as unknown as Record<string, unknown> });
+      }
+      for (const ke of alignedDs.khataEntries) {
+        await enqueueSync({ shopId: alignedShop.shopId, collection: 'khataEntries', docId: ke.id, action: 'set', payload: ke as unknown as Record<string, unknown> });
+      }
+      for (const pr of alignedDs.paymentReminders) {
+        await enqueueSync({ shopId: alignedShop.shopId, collection: 'paymentReminders', docId: pr.id, action: 'set', payload: pr as unknown as Record<string, unknown> });
+      }
+      for (const ec of alignedDs.employeeCodes) {
+        await enqueueSync({ shopId: alignedShop.shopId, collection: 'employeeCodes', docId: ec.id, action: 'set', payload: ec as unknown as Record<string, unknown> });
+      }
+      for (const ca of alignedDs.cashAccounts || []) {
+        await enqueueSync({ shopId: alignedShop.shopId, collection: 'cashAccounts', docId: ca.id, action: 'set', payload: ca as unknown as Record<string, unknown> });
+      }
+      for (const ex of alignedDs.notRefundedExpenses || []) {
+        await enqueueSync({ shopId: alignedShop.shopId, collection: 'notRefundedExpenses', docId: ex.id, action: 'set', payload: ex as unknown as Record<string, unknown> });
+      }
 
       await flushSyncQueue();
       return { ok: true };
@@ -1542,6 +1761,14 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
         patch.defaultCdPercent !== undefined
           ? Math.max(0, Number(patch.defaultCdPercent) || 0)
           : ds.shop.defaultCdPercent ?? DEFAULT_CD_PERCENT,
+      rmbRatePkr:
+        patch.rmbRatePkr !== undefined
+          ? Math.max(0, Number(patch.rmbRatePkr) || 0)
+          : ds.shop.rmbRatePkr ?? ds.shop.currentRatePkr ?? DEFAULT_CURRENT_RATE_PKR,
+      aedRatePkr:
+        patch.aedRatePkr !== undefined
+          ? Math.max(0, Number(patch.aedRatePkr) || 0)
+          : ds.shop.aedRatePkr ?? DEFAULT_AED_RATE_PKR,
       updatedAt: now,
     };
     await persistDataset({ ...ds, shop: updatedShop });
@@ -1648,6 +1875,7 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...raw,
       id,
       shopId: ds.shop.shopId,
+      allowAccess: raw.allowAccess ?? (existingIdx >= 0 ? ds.customers[existingIdx].allowAccess ?? true : true),
       createdAt: existingIdx >= 0 ? ds.customers[existingIdx].createdAt : now,
       updatedAt: now,
     };
@@ -1658,6 +1886,31 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const q = await enqueueSync({ shopId: ds.shop.shopId, collection: 'customers', docId: id, action: 'set', payload: full as unknown as Record<string, unknown> });
     void flushSyncQueue(q);
     return full;
+  };
+
+  const toggleCustomerAccess: AbmsContextValue['toggleCustomerAccess'] = async (customerId) => {
+    const ds = datasetRef.current;
+    const user = currentUserRef.current;
+    if (!ds || !user) return;
+    if ((user.email || '').trim().toLowerCase() !== SUPER_ADMIN_EMAIL) return;
+    const existingCust = ds.customers.find((c) => c.id === customerId);
+    if (!existingCust) return;
+    const now = new Date().toISOString();
+    const updatedCust: Customer = {
+      ...existingCust,
+      allowAccess: !(existingCust.allowAccess ?? true),
+      updatedAt: now,
+    };
+    const next = ds.customers.map((c) => (c.id === customerId ? updatedCust : c));
+    await persistDataset({ ...ds, customers: next });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'customers',
+      docId: customerId,
+      action: 'set',
+      payload: updatedCust as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
   };
 
   const deleteCustomer: AbmsContextValue['deleteCustomer'] = async (id) => {
@@ -1815,6 +2068,25 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     void flushSyncQueue(q);
     return lockedInvoice;
+  };
+
+  const markInvoiceReminderDone: AbmsContextValue['markInvoiceReminderDone'] = async (invoiceId) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    const inv = ds.invoices.find((i) => i.id === invoiceId);
+    if (!inv) return;
+    const updated: Invoice = { ...inv, reminderDone: true, updatedAt: new Date().toISOString() };
+    await persistDataset({ ...ds, invoices: ds.invoices.map((i) => (i.id === invoiceId ? updated : i)) });
+    if (!inv.locked && inv.status === 'PENDING') {
+      const q = await enqueueSync({
+        shopId: ds.shop.shopId,
+        collection: 'invoices',
+        docId: invoiceId,
+        action: 'set',
+        payload: updated as unknown as Record<string, unknown>,
+      });
+      void flushSyncQueue(q);
+    }
   };
 
   const deletePendingInvoice: AbmsContextValue['deletePendingInvoice'] = async (invoiceId) => {
@@ -2029,6 +2301,220 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void flushSyncQueue(q);
   };
 
+  const savePurchaseOrder: AbmsContextValue['savePurchaseOrder'] = async (raw) => {
+    const ds = datasetRef.current;
+    if (!ds) throw new Error('No active shop');
+    const now = new Date().toISOString();
+    const id = raw.id || generateId('po');
+    const existingIdx = (ds.purchaseOrders || []).findIndex((p) => p.id === id);
+    const normalizedItems: PurchaseOrderLineItem[] = (raw.items || []).map((it) => {
+      const orderQty = Math.max(0, Number(it.orderQty) || 0);
+      const estimatedRatePkr = Math.max(0, Number(it.estimatedRatePkr) || 0);
+      return {
+        ...it,
+        orderQty,
+        receivedQty: Math.max(0, Number(it.receivedQty) || 0),
+        estimatedRatePkr,
+        amountPkr: Number((orderQty * estimatedRatePkr).toFixed(2)),
+      };
+    });
+    const totalEstimatedAmount = Number(
+      normalizedItems.reduce((s, x) => s + x.amountPkr, 0).toFixed(2)
+    );
+    const fullPo: PurchaseOrder = {
+      ...raw,
+      id,
+      shopId: ds.shop.shopId,
+      items: normalizedItems,
+      totalEstimatedAmount,
+      createdAt: existingIdx >= 0 ? ds.purchaseOrders[existingIdx].createdAt : now,
+      updatedAt: now,
+    };
+    const nextList = [...(ds.purchaseOrders || [])];
+    if (existingIdx >= 0) nextList[existingIdx] = fullPo;
+    else nextList.unshift(fullPo);
+    await persistDataset({ ...ds, purchaseOrders: nextList });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'purchaseOrders',
+      docId: fullPo.id,
+      action: 'set',
+      payload: fullPo as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+    return fullPo;
+  };
+
+  const updatePurchaseOrderStatus: AbmsContextValue['updatePurchaseOrderStatus'] = async (
+    poId,
+    patch
+  ) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    const target = (ds.purchaseOrders || []).find((p) => p.id === poId);
+    if (!target) return;
+    const updated: PurchaseOrder = {
+      ...target,
+      status: patch.status,
+      followUpDate: patch.followUpDate ?? target.followUpDate,
+      followUpNote: patch.followUpNote ?? target.followUpNote,
+      updatedAt: new Date().toISOString(),
+    };
+    await persistDataset({
+      ...ds,
+      purchaseOrders: ds.purchaseOrders.map((p) => (p.id === poId ? updated : p)),
+    });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'purchaseOrders',
+      docId: poId,
+      action: 'set',
+      payload: updated as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+  };
+
+  const receivePurchaseOrderItems: AbmsContextValue['receivePurchaseOrderItems'] = async (
+    poId,
+    receivedMap
+  ) => {
+    const ds = datasetRef.current;
+    if (!ds) return { updatedSkus: 0, createdSkus: 0 };
+    const target = (ds.purchaseOrders || []).find((p) => p.id === poId);
+    if (!target) return { updatedSkus: 0, createdSkus: 0 };
+
+    const now = new Date().toISOString();
+    const today = todayIsoDate();
+    let nextInventory = [...ds.inventory];
+    const touchedSkus: InventoryItem[] = [];
+    let updatedSkus = 0;
+    let createdSkus = 0;
+
+    const updatedItems: PurchaseOrderLineItem[] = target.items.map((line) => {
+      const addQty = Math.max(0, Number(receivedMap[line.id]) || 0);
+      if (addQty <= 0) return line;
+
+      const existingIdx = nextInventory.findIndex(
+        (s) => s.skuId.trim().toLowerCase() === line.skuId.trim().toLowerCase()
+      );
+
+      if (existingIdx >= 0) {
+        const prevSku = nextInventory[existingIdx];
+        const updatedSku: InventoryItem = {
+          ...prevSku,
+          currentStockWeight:
+            line.itemUnit === 'G'
+              ? Number((prevSku.currentStockWeight + addQty).toFixed(3))
+              : prevSku.currentStockWeight,
+          currentStockPieces:
+            line.itemUnit === 'Pcs'
+              ? Number((prevSku.currentStockPieces + addQty).toFixed(2))
+              : prevSku.currentStockPieces,
+          costPrice: line.estimatedRatePkr > 0 ? line.estimatedRatePkr : prevSku.costPrice,
+          recPurDate: today,
+          updatedAt: now,
+        };
+        nextInventory[existingIdx] = updatedSku;
+        touchedSkus.push(updatedSku);
+        updatedSkus += 1;
+      } else {
+        const costVal = line.estimatedRatePkr > 0 ? line.estimatedRatePkr : 0;
+        const newSku: InventoryItem = {
+          id: generateId('sku'),
+          shopId: ds.shop.shopId,
+          skuId: line.skuId || `NA-NEW-${nextInventory.length + 101}`,
+          skuName: line.skuName,
+          size: line.size || '-',
+          category: line.category || 'General',
+          subCategory: '',
+          color: line.color || '-',
+          shape: '-',
+          oneTp: 0,
+          itemUnit: line.itemUnit,
+          batchNo: target.poNo,
+          cent: 0,
+          fridge: '-',
+          openingWeight: line.itemUnit === 'G' ? addQty : 0,
+          openingPieces: line.itemUnit === 'Pcs' ? addQty : 0,
+          currentStockWeight: line.itemUnit === 'G' ? addQty : 0,
+          currentStockPieces: line.itemUnit === 'Pcs' ? addQty : 0,
+          costPrice: costVal,
+          salePrice: Number((costVal * 1.45).toFixed(2)),
+          recPurDate: today,
+          remarks: `From PO #${target.poNo}${line.note ? ` — ${line.note}` : ''}`,
+          minStockLevel: line.minThreshold > 0 ? line.minThreshold : undefined,
+          createdAt: now,
+          updatedAt: now,
+        };
+        nextInventory = [newSku, ...nextInventory];
+        touchedSkus.push(newSku);
+        createdSkus += 1;
+      }
+
+      return {
+        ...line,
+        receivedQty: Number((line.receivedQty + addQty).toFixed(3)),
+        isNewItem: false,
+      };
+    });
+
+    const allFulfilled = updatedItems.every((it) => it.receivedQty >= it.orderQty);
+    const anyReceived = updatedItems.some((it) => it.receivedQty > 0);
+    const nextStatus: PurchaseOrderStatus = allFulfilled
+      ? 'RECEIVED'
+      : anyReceived
+      ? 'PARTIAL_RECEIVED'
+      : target.status;
+
+    const updatedPo: PurchaseOrder = {
+      ...target,
+      items: updatedItems,
+      status: nextStatus,
+      updatedAt: now,
+    };
+
+    await persistDataset({
+      ...ds,
+      inventory: nextInventory,
+      purchaseOrders: ds.purchaseOrders.map((p) => (p.id === poId ? updatedPo : p)),
+    });
+
+    let q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'purchaseOrders',
+      docId: updatedPo.id,
+      action: 'set',
+      payload: updatedPo as unknown as Record<string, unknown>,
+    });
+    for (const sku of touchedSkus) {
+      q = await enqueueSync({
+        shopId: ds.shop.shopId,
+        collection: 'inventory',
+        docId: sku.id,
+        action: 'set',
+        payload: sku as unknown as Record<string, unknown>,
+      });
+    }
+    void flushSyncQueue(q);
+    return { updatedSkus, createdSkus };
+  };
+
+  const deletePurchaseOrder: AbmsContextValue['deletePurchaseOrder'] = async (poId) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    await persistDataset({
+      ...ds,
+      purchaseOrders: (ds.purchaseOrders || []).filter((p) => p.id !== poId),
+    });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'purchaseOrders',
+      docId: poId,
+      action: 'delete',
+    });
+    void flushSyncQueue(q);
+  };
+
   const recordStockLoss: AbmsContextValue['recordStockLoss'] = async ({ skuId, quantity, reason, date }) => {
     const ds = datasetRef.current;
     if (!ds) return;
@@ -2064,6 +2550,548 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     q = await enqueueSync({ shopId: ds.shop.shopId, collection: 'inventory', docId: updatedSku.id, action: 'set', payload: updatedSku as unknown as Record<string, unknown> });
     void flushSyncQueue(q);
   };
+
+  // --- Shipments Actions ---
+  const saveShipment: AbmsContextValue['saveShipment'] = async (raw) => {
+    const ds = datasetRef.current;
+    if (!ds) throw new Error('No active shop');
+    const now = new Date().toISOString();
+    const id = raw.id || generateId('shp');
+    const existingIdx = (ds.shipments || []).findIndex((s) => s.id === id);
+    const weightKg = Number(raw.weightKg) || 0;
+    const ratePerKg = Number(raw.ratePerKg) || 0;
+    const amountPkr = Number((weightKg * ratePerKg).toFixed(2));
+    const full: Shipment = {
+      ...raw,
+      id,
+      shopId: ds.shop.shopId,
+      weightKg,
+      ratePerKg,
+      amountPkr,
+      partyItems: Array.isArray(raw.partyItems) ? raw.partyItems : [],
+      payments: Array.isArray(raw.payments) ? raw.payments : [],
+      createdAt: existingIdx >= 0 ? ds.shipments[existingIdx].createdAt : now,
+      updatedAt: now,
+    };
+    const nextList = [...(ds.shipments || [])];
+    if (existingIdx >= 0) nextList[existingIdx] = full;
+    else nextList.unshift(full);
+    await persistDataset({ ...ds, shipments: nextList });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'shipments',
+      docId: full.id,
+      action: 'set',
+      payload: full as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+    return full;
+  };
+
+  const deleteShipment: AbmsContextValue['deleteShipment'] = async (shipmentId) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    await persistDataset({ ...ds, shipments: (ds.shipments || []).filter((s) => s.id !== shipmentId) });
+    const q = await enqueueSync({ shopId: ds.shop.shopId, collection: 'shipments', docId: shipmentId, action: 'delete' });
+    void flushSyncQueue(q);
+  };
+
+  const updateShipmentStatus: AbmsContextValue['updateShipmentStatus'] = async (shipmentId, status) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    const target = (ds.shipments || []).find((s) => s.id === shipmentId);
+    if (!target) return;
+    const updated: Shipment = { ...target, status, updatedAt: new Date().toISOString() };
+    await persistDataset({ ...ds, shipments: ds.shipments.map((s) => (s.id === shipmentId ? updated : s)) });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'shipments',
+      docId: shipmentId,
+      action: 'set',
+      payload: updated as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+  };
+
+  const addShipmentPartyItem: AbmsContextValue['addShipmentPartyItem'] = async (shipmentId, item) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    const target = (ds.shipments || []).find((s) => s.id === shipmentId);
+    if (!target) return;
+    const newItem: ShipmentPartyItem = {
+      ...item,
+      id: generateId('spi'),
+      amount: Number(item.amount) || Number((item.weightKg * item.rate).toFixed(2)),
+    };
+    const updated: Shipment = {
+      ...target,
+      partyItems: [...(target.partyItems || []), newItem],
+      updatedAt: new Date().toISOString(),
+    };
+    await persistDataset({ ...ds, shipments: ds.shipments.map((s) => (s.id === shipmentId ? updated : s)) });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'shipments',
+      docId: shipmentId,
+      action: 'set',
+      payload: updated as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+  };
+
+  const addShipmentPayment: AbmsContextValue['addShipmentPayment'] = async (shipmentId, payment) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    const target = (ds.shipments || []).find((s) => s.id === shipmentId);
+    if (!target) return;
+    const newPay: ShipmentPayment = { ...payment, id: generateId('spay') };
+    const updated: Shipment = {
+      ...target,
+      payments: [...(target.payments || []), newPay],
+      updatedAt: new Date().toISOString(),
+    };
+    await persistDataset({ ...ds, shipments: ds.shipments.map((s) => (s.id === shipmentId ? updated : s)) });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'shipments',
+      docId: shipmentId,
+      action: 'set',
+      payload: updated as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+  };
+
+  // --- Customer Khata Actions ---
+  const saveKhataEntry: AbmsContextValue['saveKhataEntry'] = async (raw) => {
+    const ds = datasetRef.current;
+    if (!ds) throw new Error('No active shop');
+    const now = new Date().toISOString();
+    const id = raw.id || generateId('kh');
+    const existingIdx = (ds.khataEntries || []).findIndex((e) => e.id === id);
+    const full: KhataEntry = {
+      ...raw,
+      id,
+      shopId: ds.shop.shopId,
+      debit: Math.max(0, Number(raw.debit) || 0),
+      credit: Math.max(0, Number(raw.credit) || 0),
+      createdAt: existingIdx >= 0 ? ds.khataEntries[existingIdx].createdAt : now,
+      updatedAt: now,
+    };
+    const nextList = [...(ds.khataEntries || [])];
+    if (existingIdx >= 0) nextList[existingIdx] = full;
+    else nextList.push(full);
+    await persistDataset({ ...ds, khataEntries: nextList });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'khataEntries',
+      docId: full.id,
+      action: 'set',
+      payload: full as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+    return full;
+  };
+
+  const deleteKhataEntry: AbmsContextValue['deleteKhataEntry'] = async (entryId) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    await persistDataset({ ...ds, khataEntries: (ds.khataEntries || []).filter((e) => e.id !== entryId) });
+    const q = await enqueueSync({ shopId: ds.shop.shopId, collection: 'khataEntries', docId: entryId, action: 'delete' });
+    void flushSyncQueue(q);
+  };
+
+  // --- Dashboard Payment Reminders ---
+  const savePaymentReminder: AbmsContextValue['savePaymentReminder'] = async (raw) => {
+    const ds = datasetRef.current;
+    if (!ds) throw new Error('No active shop');
+    const now = new Date().toISOString();
+    const id = raw.id || generateId('rem');
+    const existingIdx = (ds.paymentReminders || []).findIndex((r) => r.id === id);
+    const full: PaymentReminder = {
+      ...raw,
+      id,
+      shopId: ds.shop.shopId,
+      done: raw.done ?? false,
+      createdAt: existingIdx >= 0 ? ds.paymentReminders[existingIdx].createdAt : now,
+      updatedAt: now,
+    };
+    const nextList = [...(ds.paymentReminders || [])];
+    if (existingIdx >= 0) nextList[existingIdx] = full;
+    else nextList.unshift(full);
+    await persistDataset({ ...ds, paymentReminders: nextList });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'paymentReminders',
+      docId: full.id,
+      action: 'set',
+      payload: full as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+    return full;
+  };
+
+  const markPaymentReminderDone: AbmsContextValue['markPaymentReminderDone'] = async (reminderId) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    const target = (ds.paymentReminders || []).find((r) => r.id === reminderId);
+    if (!target) return;
+    const now = new Date().toISOString();
+    const updated: PaymentReminder = { ...target, done: true, doneAt: now, updatedAt: now };
+    await persistDataset({
+      ...ds,
+      paymentReminders: ds.paymentReminders.map((r) => (r.id === reminderId ? updated : r)),
+    });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'paymentReminders',
+      docId: reminderId,
+      action: 'set',
+      payload: updated as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+  };
+
+  const deletePaymentReminder: AbmsContextValue['deletePaymentReminder'] = async (reminderId) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    await persistDataset({
+      ...ds,
+      paymentReminders: (ds.paymentReminders || []).filter((r) => r.id !== reminderId),
+    });
+    const q = await enqueueSync({ shopId: ds.shop.shopId, collection: 'paymentReminders', docId: reminderId, action: 'delete' });
+    void flushSyncQueue(q);
+  };
+
+  // --- Employee Access Codes ---
+  const saveEmployeeCode: AbmsContextValue['saveEmployeeCode'] = async (raw) => {
+    const ds = datasetRef.current;
+    if (!ds) throw new Error('No active shop');
+    const now = new Date().toISOString();
+    const id = raw.id || generateId('emp');
+    const existingIdx = (ds.employeeCodes || []).findIndex((ec) => ec.id === id);
+    const full: EmployeeAccessCode = {
+      ...raw,
+      id,
+      shopId: ds.shop.shopId,
+      code: raw.code.trim().toUpperCase(),
+      createdAt: existingIdx >= 0 ? ds.employeeCodes[existingIdx].createdAt : now,
+      updatedAt: now,
+    };
+    const nextList = [...(ds.employeeCodes || [])];
+    if (existingIdx >= 0) nextList[existingIdx] = full;
+    else nextList.unshift(full);
+    await persistDataset({ ...ds, employeeCodes: nextList });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'employeeCodes',
+      docId: full.id,
+      action: 'set',
+      payload: full as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+    return full;
+  };
+
+  const toggleEmployeeCode: AbmsContextValue['toggleEmployeeCode'] = async (id) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    const target = (ds.employeeCodes || []).find((ec) => ec.id === id);
+    if (!target) return;
+    const updated: EmployeeAccessCode = {
+      ...target,
+      active: !target.active,
+      updatedAt: new Date().toISOString(),
+    };
+    await persistDataset({
+      ...ds,
+      employeeCodes: ds.employeeCodes.map((ec) => (ec.id === id ? updated : ec)),
+    });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'employeeCodes',
+      docId: id,
+      action: 'set',
+      payload: updated as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+  };
+
+  const deleteEmployeeCode: AbmsContextValue['deleteEmployeeCode'] = async (id) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    await persistDataset({ ...ds, employeeCodes: (ds.employeeCodes || []).filter((ec) => ec.id !== id) });
+    const q = await enqueueSync({ shopId: ds.shop.shopId, collection: 'employeeCodes', docId: id, action: 'delete' });
+    void flushSyncQueue(q);
+  };
+
+  // --- Amount In Hand (Cash Accounts) ---
+  const saveCashAccount: AbmsContextValue['saveCashAccount'] = async ({
+    id,
+    group,
+    name,
+    initialBalancePkr,
+  }) => {
+    const ds = datasetRef.current;
+    if (!ds) throw new Error('No active shop');
+    const now = new Date().toISOString();
+    const docId = id || generateId('cash');
+    const existingIdx = (ds.cashAccounts || []).findIndex((c) => c.id === docId);
+    const prev = existingIdx >= 0 ? ds.cashAccounts[existingIdx] : null;
+    const initAmt = Math.max(0, Number(initialBalancePkr) || 0);
+    const transactions: CashAccountTransaction[] = prev
+      ? prev.transactions
+      : initAmt > 0
+      ? [
+          {
+            id: generateId('ctx'),
+            date: todayIsoDate(),
+            type: 'add',
+            amountPkr: initAmt,
+            note: 'Opening Balance',
+            createdBy: currentUserRef.current?.fullName || 'Owner',
+          },
+        ]
+      : [];
+
+    const full: CashAccount = {
+      id: docId,
+      shopId: ds.shop.shopId,
+      group,
+      name: name.trim(),
+      balancePkr: prev ? prev.balancePkr : initAmt,
+      transactions,
+      createdAt: prev ? prev.createdAt : now,
+      updatedAt: now,
+    };
+
+    const nextList = [...(ds.cashAccounts || [])];
+    if (existingIdx >= 0) nextList[existingIdx] = full;
+    else nextList.push(full);
+    await persistDataset({ ...ds, cashAccounts: nextList });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'cashAccounts',
+      docId: full.id,
+      action: 'set',
+      payload: full as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+    return full;
+  };
+
+  const adjustCashAccountBalance: AbmsContextValue['adjustCashAccountBalance'] = async (
+    accountId,
+    { type, amountPkr, date, note }
+  ) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    const amt = Math.max(0, Number(amountPkr) || 0);
+    if (amt <= 0) return;
+    const target = (ds.cashAccounts || []).find((c) => c.id === accountId);
+    if (!target) return;
+
+    const now = new Date().toISOString();
+    const tx: CashAccountTransaction = {
+      id: generateId('ctx'),
+      date: date || todayIsoDate(),
+      type,
+      amountPkr: amt,
+      note: note.trim() || (type === 'add' ? 'Amount Added' : 'Amount Removed'),
+      createdBy: currentUserRef.current?.fullName || 'Owner',
+    };
+    const nextBalance =
+      type === 'add'
+        ? Number((target.balancePkr + amt).toFixed(2))
+        : Number((target.balancePkr - amt).toFixed(2));
+    const updated: CashAccount = {
+      ...target,
+      balancePkr: nextBalance,
+      transactions: [tx, ...(target.transactions || [])],
+      updatedAt: now,
+    };
+    await persistDataset({
+      ...ds,
+      cashAccounts: (ds.cashAccounts || []).map((c) => (c.id === accountId ? updated : c)),
+    });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'cashAccounts',
+      docId: updated.id,
+      action: 'set',
+      payload: updated as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+  };
+
+  const deleteCashAccount: AbmsContextValue['deleteCashAccount'] = async (accountId) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    await persistDataset({
+      ...ds,
+      cashAccounts: (ds.cashAccounts || []).filter((c) => c.id !== accountId),
+    });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'cashAccounts',
+      docId: accountId,
+      action: 'delete',
+    });
+    void flushSyncQueue(q);
+  };
+
+  // --- Not Refunded Expense Actions ---
+  const saveExpenseEntry: AbmsContextValue['saveExpenseEntry'] = async (raw) => {
+    const ds = datasetRef.current;
+    if (!ds) throw new Error('No active shop');
+    const now = new Date().toISOString();
+    const id = raw.id || generateId('exp');
+    const existingIdx = (ds.notRefundedExpenses || []).findIndex((e) => e.id === id);
+    const full: NotRefundedExpense = {
+      ...raw,
+      id,
+      shopId: ds.shop.shopId,
+      amountPkr: Math.max(0, Number(raw.amountPkr) || 0),
+      refunded: Boolean(raw.refunded),
+      createdAt: existingIdx >= 0 ? ds.notRefundedExpenses[existingIdx].createdAt : now,
+      updatedAt: now,
+    };
+    const nextList = [...(ds.notRefundedExpenses || [])];
+    if (existingIdx >= 0) nextList[existingIdx] = full;
+    else nextList.unshift(full);
+    await persistDataset({ ...ds, notRefundedExpenses: nextList });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'notRefundedExpenses',
+      docId: full.id,
+      action: 'set',
+      payload: full as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+    return full;
+  };
+
+  const markExpenseRefunded: AbmsContextValue['markExpenseRefunded'] = async (expenseId, refundedDate) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    const target = (ds.notRefundedExpenses || []).find((e) => e.id === expenseId);
+    if (!target) return;
+    const now = new Date().toISOString();
+    const updated: NotRefundedExpense = {
+      ...target,
+      refunded: true,
+      refundedDate: refundedDate || todayIsoDate(),
+      updatedAt: now,
+    };
+    await persistDataset({
+      ...ds,
+      notRefundedExpenses: (ds.notRefundedExpenses || []).map((e) => (e.id === expenseId ? updated : e)),
+    });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'notRefundedExpenses',
+      docId: expenseId,
+      action: 'set',
+      payload: updated as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+  };
+
+  const deleteExpenseEntry: AbmsContextValue['deleteExpenseEntry'] = async (expenseId) => {
+    const ds = datasetRef.current;
+    if (!ds) return;
+    await persistDataset({
+      ...ds,
+      notRefundedExpenses: (ds.notRefundedExpenses || []).filter((e) => e.id !== expenseId),
+    });
+    const q = await enqueueSync({
+      shopId: ds.shop.shopId,
+      collection: 'notRefundedExpenses',
+      docId: expenseId,
+      action: 'delete',
+    });
+    void flushSyncQueue(q);
+  };
+
+  // --- Per-User Admin Allow Controls (Sensitive Screens) ---
+  const hasScreenAccess: AbmsContextValue['hasScreenAccess'] = useCallback(
+    (screen) => {
+      if (!currentUser) return false;
+      const isVerifiedOwner =
+        Boolean(proAuthToken) && isStrictProOwnerIdentity(currentUser.email, currentUser.mobile);
+      if (isVerifiedOwner) return true;
+      const perms = activeShopDataset?.shop.screenPermissions || {};
+      return Boolean(perms[currentUser.uid]?.[screen]);
+    },
+    [currentUser, proAuthToken, activeShopDataset]
+  );
+
+  const setUserScreenPermission: AbmsContextValue['setUserScreenPermission'] = async (
+    targetUserKey,
+    screen,
+    allowed
+  ) => {
+    const ds = datasetRef.current;
+    const user = currentUserRef.current;
+    if (!ds || !user) return;
+    const isVerifiedOwner =
+      Boolean(proAuthToken) && isStrictProOwnerIdentity(user.email, user.mobile);
+    if (!isVerifiedOwner) return;
+
+    const currentMap = ds.shop.screenPermissions || {};
+    const prevUserPerms = currentMap[targetUserKey] || {};
+    const nextScreenPerms: Record<string, ScreenPermissionMap> = {
+      ...currentMap,
+      [targetUserKey]: {
+        ...prevUserPerms,
+        [screen]: allowed,
+      },
+    };
+    const updatedShop: Shop = {
+      ...ds.shop,
+      screenPermissions: nextScreenPerms,
+      updatedAt: new Date().toISOString(),
+    };
+    await persistDataset({ ...ds, shop: updatedShop });
+    setAllShops((prev) => prev.map((s) => (s.shopId === updatedShop.shopId ? updatedShop : s)));
+    const q = await enqueueSync({
+      shopId: updatedShop.shopId,
+      collection: 'shop',
+      docId: updatedShop.shopId,
+      action: 'set',
+      payload: updatedShop as unknown as Record<string, unknown>,
+    });
+    void flushSyncQueue(q);
+  };
+
+  const getScreenAccessUsersList: AbmsContextValue['getScreenAccessUsersList'] = useCallback(() => {
+    const permsMap = activeShopDataset?.shop.screenPermissions || {};
+    const map = new Map<
+      string,
+      { key: string; label: string; subtitle: string; permissions: ScreenPermissionMap }
+    >();
+
+    for (const u of allUsers) {
+      if (isSuperAdminIdentity(u.email, u.mobile)) continue;
+      map.set(u.uid, {
+        key: u.uid,
+        label: u.fullName || u.email || u.mobile,
+        subtitle: u.role === 'staff' ? `Staff (${u.employeeCode || 'Code'})` : u.email || u.mobile,
+        permissions: permsMap[u.uid] || {},
+      });
+    }
+
+    for (const ec of activeShopDataset?.employeeCodes || []) {
+      const staffUid = `staff_${ec.id}`;
+      map.set(staffUid, {
+        key: staffUid,
+        label: `${ec.employeeName} (${ec.code})`,
+        subtitle: `Employee Code · ${ec.active ? 'Active' : 'Disabled'}`,
+        permissions: permsMap[staffUid] || {},
+      });
+    }
+
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+  }, [allUsers, activeShopDataset]);
 
   const submitSubscriptionPaymentProof: AbmsContextValue['submitSubscriptionPaymentProof'] = async ({
     plan,
@@ -2233,17 +3261,24 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // If online, pull shop collections
         if (navigator.onLine && auth.currentUser) {
           try {
-            const [invS, custS, supS, invcS, cnS, purS, lossS, payS] = await Promise.all([
+            const [invS, custS, supS, invcS, cnS, purS, poS, lossS, payS, shpS, khS, remS, empS, cashS, expS] = await Promise.all([
               getDocs(collection(db, `shops/${shopId}/inventory`)),
               getDocs(collection(db, `shops/${shopId}/customers`)),
               getDocs(collection(db, `shops/${shopId}/suppliers`)),
               getDocs(collection(db, `shops/${shopId}/invoices`)),
               getDocs(collection(db, `shops/${shopId}/creditNotes`)),
               getDocs(collection(db, `shops/${shopId}/purchases`)),
+              getDocs(collection(db, `shops/${shopId}/purchaseOrders`)),
               getDocs(collection(db, `shops/${shopId}/stockLosses`)),
               getDocs(collection(db, `shops/${shopId}/paymentProofs`)),
+              getDocs(collection(db, `shops/${shopId}/shipments`)),
+              getDocs(collection(db, `shops/${shopId}/khataEntries`)),
+              getDocs(collection(db, `shops/${shopId}/paymentReminders`)),
+              getDocs(collection(db, `shops/${shopId}/employeeCodes`)),
+              getDocs(collection(db, `shops/${shopId}/cashAccounts`)),
+              getDocs(collection(db, `shops/${shopId}/notRefundedExpenses`)),
             ]);
-            ds = {
+            ds = normalizeShopDataset({
               shop: targetShop,
               inventory: invS.docs.map((d) => d.data() as InventoryItem),
               customers: custS.docs.map((d) => d.data() as Customer),
@@ -2251,9 +3286,16 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
               invoices: invcS.docs.map((d) => d.data() as Invoice),
               creditNotes: cnS.docs.map((d) => d.data() as CreditNote),
               purchases: purS.docs.map((d) => d.data() as Purchase),
+              purchaseOrders: poS.docs.map((d) => d.data() as PurchaseOrder),
               stockLosses: lossS.docs.map((d) => d.data() as StockLoss),
               paymentProofs: payS.docs.map((d) => d.data() as PaymentProof),
-            };
+              shipments: shpS.docs.map((d) => d.data() as Shipment),
+              khataEntries: khS.docs.map((d) => d.data() as KhataEntry),
+              paymentReminders: remS.docs.map((d) => d.data() as PaymentReminder),
+              employeeCodes: empS.docs.map((d) => d.data() as EmployeeAccessCode),
+              cashAccounts: cashS.docs.map((d) => d.data() as CashAccount),
+              notRefundedExpenses: expS.docs.map((d) => d.data() as NotRefundedExpense),
+            });
           } catch {
             // ignore
           }
@@ -2263,7 +3305,7 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     if (ds) {
       setViewingShopId(shopId);
-      setActiveShopDataset(ds);
+      setActiveShopDataset(normalizeShopDataset(ds));
     }
   };
 
@@ -2293,6 +3335,18 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     }
 
+    // Subscribed shop employee session via owner-issued Access Code
+    if (currentUser.role === 'staff' && currentUser.employeeCode) {
+      return {
+        isSuperAdmin: false,
+        isPro: true,
+        isExpired: false,
+        showExpiryWarning: false,
+        daysLeft: 30,
+        statusLabel: `Staff Access (${currentUser.employeeCode})`,
+      };
+    }
+
     return {
       isSuperAdmin: false,
       isPro: false,
@@ -2317,12 +3371,15 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isAppLocked,
     expiryWarningDismissed,
     dismissExpiryWarning: () => setExpiryWarningDismissed(true),
+    themeMode,
+    toggleThemeMode,
     allUsers,
     allShops,
     allPaymentProofs,
     pendingGoogleOwner,
     loginWithEmail,
     loginWithMobilePassword,
+    loginWithEmployeeCode,
     requestMobileOtp,
     loginWithMobileOtp,
     loginWithGoogle,
@@ -2341,16 +3398,44 @@ export const AbmsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     saveInventoryItem,
     deleteInventoryItems,
     saveCustomer,
+    toggleCustomerAccess,
     deleteCustomer,
     saveSupplier,
     deleteSupplier,
     saveInvoice,
     dispatchAndLockInvoice,
+    markInvoiceReminderDone,
     deletePendingInvoice,
     createAdminCreditNote,
     savePurchase,
     deletePurchase,
+    savePurchaseOrder,
+    updatePurchaseOrderStatus,
+    receivePurchaseOrderItems,
+    deletePurchaseOrder,
     recordStockLoss,
+    saveShipment,
+    deleteShipment,
+    updateShipmentStatus,
+    addShipmentPartyItem,
+    addShipmentPayment,
+    saveKhataEntry,
+    deleteKhataEntry,
+    savePaymentReminder,
+    markPaymentReminderDone,
+    deletePaymentReminder,
+    saveEmployeeCode,
+    toggleEmployeeCode,
+    deleteEmployeeCode,
+    saveCashAccount,
+    adjustCashAccountBalance,
+    deleteCashAccount,
+    saveExpenseEntry,
+    markExpenseRefunded,
+    deleteExpenseEntry,
+    hasScreenAccess,
+    setUserScreenPermission,
+    getScreenAccessUsersList,
     submitSubscriptionPaymentProof,
     adminReviewPaymentProof,
     adminUpdateShopSubscription,

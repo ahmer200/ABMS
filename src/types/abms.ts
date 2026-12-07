@@ -65,11 +65,30 @@ export type TabId =
   | 'inventory'
   | 'sales'
   | 'purchases'
+  | 'shipments'
+  | 'customerKhata'
+  | 'amountInHand'
+  | 'expenses'
   | 'parties'
   | 'reports'
   | 'subscription'
   | 'admin'
   | 'settings';
+
+export type SensitiveScreenKey =
+  | 'amountInHand'
+  | 'customerKhata'
+  | 'monthlyPayments'
+  | 'notRefundedExpense';
+
+export type ScreenPermissionMap = Partial<Record<SensitiveScreenKey, boolean>>;
+
+export type ThemeMode = 'night' | 'day';
+export type ShipmentMode = 'By Sea' | 'By Air';
+export type ShipmentStatus = 'In Transit' | 'Arrived' | 'Cleared' | 'Delivered';
+export type ShipmentPaymentMethod = 'Cash' | 'Bank' | 'JazzCash' | 'EasyPaisa';
+export type KhataAccountType = 'LOCAL' | 'CHINA' | 'RMB' | 'DIRHAM (AED)' | 'CARRY';
+export type PurchaseOrderStatus = 'DRAFT' | 'ORDERED' | 'FOLLOW_UP' | 'PARTIAL_RECEIVED' | 'RECEIVED' | 'CANCELLED';
 
 export interface UserAccount {
   uid: string;
@@ -86,6 +105,11 @@ export interface UserAccount {
   screenCaptureBlocked: boolean;
   rememberMe?: boolean;
   resetOtpCode?: string;
+  employeeCode?: string;
+  allowedModules?: TabId[];
+  inventoryScope?: 'all' | 'selected_categories';
+  allowedCategories?: string[];
+  hideCostPrice?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -95,6 +119,7 @@ export const DEFAULT_PURCHASE_RATE_PKR = 45;
 export const DEFAULT_CD_PERCENT = 45;
 export const DEFAULT_G_PERCENT = 10;
 export const DEFAULT_PROFIT_PERCENT = 35;
+export const DEFAULT_AED_RATE_PKR = 76;
 
 export interface Shop {
   shopId: string;
@@ -110,6 +135,9 @@ export interface Shop {
   subscriptionEndDate: string;
   currentRatePkr?: number;
   defaultCdPercent?: number;
+  rmbRatePkr?: number;
+  aedRatePkr?: number;
+  screenPermissions?: Record<string, ScreenPermissionMap>;
   createdAt: string;
   updatedAt: string;
 }
@@ -152,6 +180,7 @@ export interface InventoryItem {
   gPercent?: number;
   purchaseCostPkr?: number;
   purchaseTotalPkr?: number;
+  minStockLevel?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -161,8 +190,10 @@ export interface Customer {
   shopId: string;
   name: string;
   mobile: string;
+  ptcl?: string;
   address: string;
   city: string;
+  allowAccess?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -198,6 +229,8 @@ export interface Invoice {
   orderNo: string;
   date: string;
   recDate: string;
+  dueDate?: string;
+  reminderDone?: boolean;
   counter: string;
   customerId: string;
   customerName: string;
@@ -315,6 +348,166 @@ export interface PaymentProof {
   updatedAt: string;
 }
 
+export interface ShipmentPartyItem {
+  id: string;
+  partyName: string;
+  itemName: string;
+  quantity: number;
+  weightKg: number;
+  rate: number;
+  amount: number;
+}
+
+export interface ShipmentPayment {
+  id: string;
+  date: string;
+  paidAmount: number;
+  method: ShipmentPaymentMethod;
+  note?: string;
+}
+
+export interface Shipment {
+  id: string;
+  shopId: string;
+  date: string;
+  mode: ShipmentMode;
+  boxCount: number;
+  weightKg: number;
+  supplierId?: string;
+  supplierName: string;
+  ratePerKg: number;
+  amountPkr: number;
+  status: ShipmentStatus;
+  partyItems: ShipmentPartyItem[];
+  payments: ShipmentPayment[];
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KhataEntry {
+  id: string;
+  shopId: string;
+  customerId: string;
+  date: string;
+  account: KhataAccountType;
+  detail: string;
+  debit: number;
+  credit: number;
+  entryKind?: 'debit' | 'payment';
+  paymentMethod?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaymentReminder {
+  id: string;
+  shopId: string;
+  customerId?: string;
+  partyName: string;
+  phone: string;
+  promisedDate: string;
+  balancePkr: number;
+  note?: string;
+  done: boolean;
+  doneAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EmployeeAccessCode {
+  id: string;
+  shopId: string;
+  code: string;
+  employeeName: string;
+  allowedModules: TabId[];
+  inventoryScope: 'all' | 'selected_categories';
+  allowedCategories: string[];
+  hideCostPrice: boolean;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PurchaseOrderLineItem {
+  id: string;
+  skuId: string;
+  skuName: string;
+  isNewItem: boolean;
+  category: string;
+  size: string;
+  color: string;
+  itemUnit: ItemUnit;
+  currentStock: number;
+  minThreshold: number;
+  orderQty: number;
+  receivedQty: number;
+  estimatedRatePkr: number;
+  amountPkr: number;
+  note?: string;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  shopId: string;
+  poNo: string;
+  date: string;
+  followUpDate: string;
+  supplierId?: string;
+  supplierName: string;
+  supplierMobile: string;
+  supplierAddress?: string;
+  status: PurchaseOrderStatus;
+  followUpNote?: string;
+  items: PurchaseOrderLineItem[];
+  totalEstimatedAmount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CashAccountGroup =
+  | 'mzn_bank'
+  | 'bank_1'
+  | 'bank_2'
+  | 'bank_3'
+  | 'dasti'
+  | 'cash_1'
+  | 'cash_2';
+
+export interface CashAccountTransaction {
+  id: string;
+  date: string;
+  type: 'add' | 'remove';
+  amountPkr: number;
+  note: string;
+  createdBy: string;
+}
+
+export interface CashAccount {
+  id: string;
+  shopId: string;
+  group: CashAccountGroup;
+  name: string;
+  balancePkr: number;
+  transactions: CashAccountTransaction[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NotRefundedExpense {
+  id: string;
+  shopId: string;
+  date: string;
+  paidTo: string;
+  purpose: string;
+  amountPkr: number;
+  refunded: boolean;
+  refundedDate?: string;
+  note?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface PendingSyncOperation {
   id: string;
   shopId: string;
@@ -327,8 +520,15 @@ export interface PendingSyncOperation {
     | 'invoices'
     | 'creditNotes'
     | 'purchases'
+    | 'purchaseOrders'
     | 'stockLosses'
-    | 'paymentProofs';
+    | 'paymentProofs'
+    | 'shipments'
+    | 'khataEntries'
+    | 'paymentReminders'
+    | 'employeeCodes'
+    | 'cashAccounts'
+    | 'notRefundedExpenses';
   docId: string;
   action: 'set' | 'delete';
   payload?: Record<string, unknown>;
@@ -345,6 +545,13 @@ export interface ShopDataset {
   invoices: Invoice[];
   creditNotes: CreditNote[];
   purchases: Purchase[];
+  purchaseOrders: PurchaseOrder[];
   stockLosses: StockLoss[];
   paymentProofs: PaymentProof[];
+  shipments: Shipment[];
+  khataEntries: KhataEntry[];
+  paymentReminders: PaymentReminder[];
+  employeeCodes: EmployeeAccessCode[];
+  cashAccounts: CashAccount[];
+  notRefundedExpenses: NotRefundedExpense[];
 }

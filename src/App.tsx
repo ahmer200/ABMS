@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   BarChart3,
+  BookOpen,
   Boxes,
   Cloud,
   CreditCard,
@@ -10,11 +11,14 @@ import {
   Home,
   LogOut,
   Menu,
+  Receipt,
   RefreshCw,
   Settings,
   ShieldCheck,
+  Ship,
   ShoppingBag,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { AbmsLogo, DeveloperFooter } from './components/AbmsBranding';
@@ -24,13 +28,17 @@ import { SplashScreen } from './components/SplashScreen';
 import { AbmsProvider, useAbms } from './context/AbmsContext';
 import { useAutoUpdate } from './hooks/useAutoUpdate';
 import { AdminPanelView } from './modules/AdminPanelView';
+import { AmountInHandView } from './modules/AmountInHandView';
+import { CustomerKhataView } from './modules/CustomerKhataView';
 import { DashboardView } from './modules/DashboardView';
 import { InventoryView } from './modules/InventoryView';
+import { NotRefundedExpenseView } from './modules/NotRefundedExpenseView';
 import { PartiesView } from './modules/PartiesView';
 import { PurchasesView } from './modules/PurchasesView';
 import { ReportsView } from './modules/ReportsView';
 import { SalesInvoiceView } from './modules/SalesInvoiceView';
 import { SettingsView } from './modules/SettingsView';
+import { ShipmentsView } from './modules/ShipmentsView';
 import { SubscriptionView } from './modules/SubscriptionView';
 import { APP_FULL_NAME, APP_SHORT_NAME, TabId } from './types/abms';
 
@@ -207,11 +215,15 @@ const AbmsShell: React.FC = () => {
     );
   }
 
-  const navItems: Array<{ id: TabId; label: string; icon: React.ElementType; adminOnly?: boolean }> = [
+  const allNavItems: Array<{ id: TabId; label: string; icon: React.ElementType; adminOnly?: boolean }> = [
     { id: 'dashboard', label: 'Home', icon: Home },
     { id: 'inventory', label: 'Inventory', icon: Boxes },
     { id: 'sales', label: 'Sales / Invoice', icon: FilePlus2 },
     { id: 'purchases', label: 'Purchases', icon: ShoppingBag },
+    { id: 'shipments', label: 'Shipments', icon: Ship },
+    { id: 'customerKhata', label: 'Customer Khata', icon: BookOpen },
+    { id: 'amountInHand', label: 'Amount In Hand', icon: Wallet },
+    { id: 'expenses', label: 'Not Refunded Expense', icon: Receipt },
     { id: 'parties', label: 'Parties Master', icon: Users },
     { id: 'reports', label: 'Reports', icon: BarChart3 },
     { id: 'subscription', label: 'Subscription', icon: CreditCard },
@@ -220,6 +232,13 @@ const AbmsShell: React.FC = () => {
       : []),
     { id: 'settings', label: 'Settings & Lock', icon: Settings },
   ];
+
+  const navItems =
+    currentUser.role === 'staff' && Array.isArray(currentUser.allowedModules)
+      ? allNavItems.filter(
+          (item) => item.id === 'dashboard' || item.id === 'settings' || currentUser.allowedModules?.includes(item.id)
+        )
+      : allNavItems;
 
   // Auto-Lock all Pro modules unless authenticated as verified Pro Owner
   const isBlockedByExpiry =
@@ -240,6 +259,14 @@ const AbmsShell: React.FC = () => {
         return <SalesInvoiceView />;
       case 'purchases':
         return <PurchasesView />;
+      case 'shipments':
+        return <ShipmentsView />;
+      case 'customerKhata':
+        return <CustomerKhataView />;
+      case 'amountInHand':
+        return <AmountInHandView />;
+      case 'expenses':
+        return <NotRefundedExpenseView />;
       case 'parties':
         return <PartiesView />;
       case 'reports':
@@ -444,11 +471,13 @@ const AbmsShell: React.FC = () => {
       </div>
 
       {/* Mobile Bottom Quick Tabs */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-[#D4AF37]/30 bg-[#0A1428]">
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 flex items-stretch overflow-x-auto border-t border-[#D4AF37]/30 bg-[#0A1428]">
         {[
           { id: 'dashboard' as TabId, label: 'Home', icon: Home },
           { id: 'inventory' as TabId, label: 'Stock', icon: Boxes },
           { id: 'sales' as TabId, label: 'Invoice', icon: FilePlus2 },
+          { id: 'shipments' as TabId, label: 'Shipments', icon: Ship },
+          { id: 'customerKhata' as TabId, label: 'Khata', icon: BookOpen },
           { id: 'reports' as TabId, label: 'Reports', icon: BarChart3 },
           { id: 'settings' as TabId, label: 'Settings', icon: Settings },
         ].map((m) => {
@@ -459,7 +488,7 @@ const AbmsShell: React.FC = () => {
               key={m.id}
               type="button"
               onClick={() => navigateToTab(m.id)}
-              className={`flex flex-col items-center justify-center py-2 text-[10px] font-bold ${
+              className={`flex-1 min-w-[54px] flex flex-col items-center justify-center py-2 text-[10px] font-bold ${
                 active ? 'text-[#F3CE68] bg-[#12233F]' : 'text-[#94A3B8]'
               }`}
             >

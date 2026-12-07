@@ -83,8 +83,19 @@ const EMPTY_FORM: InventoryFormDraft = {
 };
 
 export const InventoryView: React.FC = () => {
-  const { activeShopDataset, saveInventoryItem, deleteInventoryItems, recordStockLoss } = useAbms();
-  const items = activeShopDataset?.inventory || [];
+  const { currentUser, activeShopDataset, saveInventoryItem, deleteInventoryItems, recordStockLoss } = useAbms();
+  const rawItems = activeShopDataset?.inventory || [];
+  const isStaff = currentUser?.role === 'staff';
+  const hideCostPrice = Boolean(isStaff && currentUser?.hideCostPrice);
+
+  const items = useMemo(() => {
+    if (isStaff && currentUser?.inventoryScope === 'selected_categories') {
+      const allowed = new Set((currentUser.allowedCategories || []).map((c) => c.trim().toLowerCase()).filter(Boolean));
+      return rawItems.filter((x) => allowed.has((x.category || '').trim().toLowerCase()));
+    }
+    return rawItems;
+  }, [rawItems, isStaff, currentUser?.inventoryScope, currentUser?.allowedCategories]);
+
   const currentRatePkr = activeShopDataset?.shop.currentRatePkr ?? DEFAULT_CURRENT_RATE_PKR;
 
   const [query, setQuery] = useState('');
@@ -939,60 +950,72 @@ export const InventoryView: React.FC = () => {
                   </div>
 
                   {/* Card Costing Lines */}
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-[#CBD5E1]">Item Amount:</span>
-                      <span className="font-mono-num font-bold text-[#F8FAFC]">
-                        {(item.itemAmountRmb ?? 0).toFixed(2)} RMB
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#CBD5E1]">Fridge Is Item Pe:</span>
-                      <span className="font-mono-num font-bold text-[#F8FAFC]">
-                        {calc.fridgeForItemRmb.toFixed(3)} RMB
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#CBD5E1]">Total RMB:</span>
-                      <span className="font-mono-num font-extrabold text-[#F3CE68]">
-                        {calc.totalCostRmb.toFixed(3)} RMB
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-[#CBD5E1]">Purchase Rate:</span>
-                      <span className="inline-flex items-center gap-1 font-mono-num font-bold text-[#F3CE68]">
-                        {formatQty(item.purchaseRatePkr ?? DEFAULT_PURCHASE_RATE_PKR)}
-                        <span className="rounded bg-[#0A1428] border border-[#FFD700] px-1.5 py-0.5 text-[10px]">
-                          Locked
-                        </span>
-                      </span>
-                    </div>
-                  </div>
+                  {!hideCostPrice && (
+                    <>
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+                        <div className="flex justify-between">
+                          <span className="text-[#CBD5E1]">Item Amount:</span>
+                          <span className="font-mono-num font-bold text-[#F8FAFC]">
+                            {(item.itemAmountRmb ?? 0).toFixed(2)} RMB
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[#CBD5E1]">Fridge Is Item Pe:</span>
+                          <span className="font-mono-num font-bold text-[#F8FAFC]">
+                            {calc.fridgeForItemRmb.toFixed(3)} RMB
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[#CBD5E1]">Total RMB:</span>
+                          <span className="font-mono-num font-extrabold text-[#F3CE68]">
+                            {calc.totalCostRmb.toFixed(3)} RMB
+                          </span>
+                        </div>
+                        <div className="flex justify-between items-center">
+                          <span className="text-[#CBD5E1]">Purchase Rate:</span>
+                          <span className="inline-flex items-center gap-1 font-mono-num font-bold text-[#F3CE68]">
+                            {formatQty(item.purchaseRatePkr ?? DEFAULT_PURCHASE_RATE_PKR)}
+                            <span className="rounded bg-[#0A1428] border border-[#FFD700] px-1.5 py-0.5 text-[10px]">
+                              Locked
+                            </span>
+                          </span>
+                        </div>
+                      </div>
 
-                  <div className="border-t border-[#D4AF37]/30 pt-2 space-y-1 text-xs">
-                    <div className="flex justify-between">
-                      <span className="font-bold text-[#CBD5E1]">Purchase Total (Locked):</span>
-                      <span className="font-mono-num font-extrabold text-[#F8FAFC]">
-                        PKR {formatMoneyPkr(purchaseTotal)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="font-bold text-[#CBD5E1]">
-                        Audit Value (C.D {formatQty(currentRatePkr)}):
-                      </span>
-                      <span className="font-mono-num font-bold text-[#F3CE68]">
-                        PKR {formatMoneyPkr(auditVal)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="font-bold text-[#CBD5E1]">
-                        Sale Price (+{item.profitPercent ?? DEFAULT_PROFIT_PERCENT}% +{item.gPercent ?? DEFAULT_G_PERCENT}%):
-                      </span>
+                      <div className="border-t border-[#D4AF37]/30 pt-2 space-y-1 text-xs">
+                        <div className="flex justify-between">
+                          <span className="font-bold text-[#CBD5E1]">Purchase Total (Locked):</span>
+                          <span className="font-mono-num font-extrabold text-[#F8FAFC]">
+                            PKR {formatMoneyPkr(purchaseTotal)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="font-bold text-[#CBD5E1]">
+                            Audit Value (C.D {formatQty(currentRatePkr)}):
+                          </span>
+                          <span className="font-mono-num font-bold text-[#F3CE68]">
+                            PKR {formatMoneyPkr(auditVal)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="font-bold text-[#CBD5E1]">
+                            Sale Price (+{item.profitPercent ?? DEFAULT_PROFIT_PERCENT}% +{item.gPercent ?? DEFAULT_G_PERCENT}%):
+                          </span>
+                          <span className="font-mono-num font-extrabold text-[#F3CE68]">
+                            PKR {formatMoneyPkr(liveSaleVal)}
+                          </span>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  {hideCostPrice && (
+                    <div className="border-t border-[#D4AF37]/30 pt-2 text-xs flex justify-between">
+                      <span className="font-bold text-[#CBD5E1]">Unit Sale Price:</span>
                       <span className="font-mono-num font-extrabold text-[#F3CE68]">
-                        PKR {formatMoneyPkr(liveSaleVal)}
+                        PKR {formatMoneyPkr(item.salePrice)}
                       </span>
                     </div>
-                  </div>
+                  )}
                 </div>
               );
             })
@@ -1032,9 +1055,9 @@ export const InventoryView: React.FC = () => {
                   <th className="p-2.5 whitespace-nowrap text-right">Opening Pieces</th>
                   <th className="p-2.5 whitespace-nowrap text-right">Current Stock Weight</th>
                   <th className="p-2.5 whitespace-nowrap text-right">Current Stock Pieces</th>
-                  <th className="p-2.5 whitespace-nowrap text-right">Total RMB</th>
-                  <th className="p-2.5 whitespace-nowrap text-right">Pur. Rate (Locked)</th>
-                  <th className="p-2.5 whitespace-nowrap text-right">Cost Price</th>
+                  {!hideCostPrice && <th className="p-2.5 whitespace-nowrap text-right">Total RMB</th>}
+                  {!hideCostPrice && <th className="p-2.5 whitespace-nowrap text-right">Pur. Rate (Locked)</th>}
+                  {!hideCostPrice && <th className="p-2.5 whitespace-nowrap text-right">Cost Price</th>}
                   <th className="p-2.5 whitespace-nowrap text-right">Sale Price</th>
                   <th className="p-2.5 whitespace-nowrap">Rec/Pur Date</th>
                   <th className="p-2.5 whitespace-nowrap">REMARKS</th>
@@ -1079,13 +1102,21 @@ export const InventoryView: React.FC = () => {
                       <td className="p-2.5 text-right font-mono-num font-bold text-[#F8FAFC] whitespace-nowrap">
                         {item.currentStockPieces || item.itemUnit === 'Pcs' ? formatQty(item.currentStockPieces) : ''}
                       </td>
-                      <td className="p-2.5 text-right font-mono-num text-[#F8FAFC] whitespace-nowrap">
-                        {item.totalCostRmb ? item.totalCostRmb.toFixed(2) : ''}
-                      </td>
-                      <td className="p-2.5 text-right font-mono-num text-[#F3CE68] whitespace-nowrap">
-                        {item.purchaseRatePkr ? `${formatQty(item.purchaseRatePkr)} Locked` : ''}
-                      </td>
-                      <td className="p-2.5 text-right font-mono-num text-[#F8FAFC] whitespace-nowrap">{item.costPrice ? formatMoneyPkr(item.costPrice) : ''}</td>
+                      {!hideCostPrice && (
+                        <td className="p-2.5 text-right font-mono-num text-[#F8FAFC] whitespace-nowrap">
+                          {item.totalCostRmb ? item.totalCostRmb.toFixed(2) : ''}
+                        </td>
+                      )}
+                      {!hideCostPrice && (
+                        <td className="p-2.5 text-right font-mono-num text-[#F3CE68] whitespace-nowrap">
+                          {item.purchaseRatePkr ? `${formatQty(item.purchaseRatePkr)} Locked` : ''}
+                        </td>
+                      )}
+                      {!hideCostPrice && (
+                        <td className="p-2.5 text-right font-mono-num text-[#F8FAFC] whitespace-nowrap">
+                          {item.costPrice ? formatMoneyPkr(item.costPrice) : ''}
+                        </td>
+                      )}
                       <td className="p-2.5 text-right font-mono-num font-bold text-[#F8FAFC] whitespace-nowrap">
                         {item.salePrice ? formatMoneyPkr(item.salePrice) : ''}
                       </td>

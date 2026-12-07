@@ -38,6 +38,16 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerUid == request.auth.uid;
     }
 
+    function hasScreenAllow(shopId, screenKey) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/shops/$(shopId))
+        && ('screenPermissions' in get(/databases/$(database)/documents/shops/$(shopId)).data)
+        && get(/databases/$(database)/documents/shops/$(shopId)).data.screenPermissions is map
+        && (request.auth.uid in get(/databases/$(database)/documents/shops/$(shopId)).data.screenPermissions)
+        && (screenKey in get(/databases/$(database)/documents/shops/$(shopId)).data.screenPermissions[request.auth.uid])
+        && get(/databases/$(database)/documents/shops/$(shopId)).data.screenPermissions[request.auth.uid][screenKey] == true;
+    }
+
     // --- Validation Blueprints ---
     function isValidUserAccount(data, userId) {
       return data.keys().hasAll([
@@ -48,7 +58,9 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'fullName', 'mobile', 'email', 'shopId', 'role',
           'biometricEnabled', 'lockTimerSeconds', 'pinHash',
-          'screenCaptureBlocked', 'passwordHash', 'createdAt', 'updatedAt'
+          'screenCaptureBlocked', 'passwordHash', 'employeeCode',
+          'allowedModules', 'inventoryScope', 'allowedCategories',
+          'hideCostPrice', 'createdAt', 'updatedAt'
         ])
         && data.uid == userId
         && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
@@ -61,6 +73,11 @@ service cloud.firestore {
         && data.screenCaptureBlocked is bool
         && (!('pinHash' in data) || (data.pinHash is string && data.pinHash.size() <= 128))
         && (!('passwordHash' in data) || (data.passwordHash is string && data.passwordHash.size() <= 200))
+        && (!('employeeCode' in data) || (data.employeeCode is string && data.employeeCode.size() <= 40))
+        && (!('allowedModules' in data) || (data.allowedModules is list && data.allowedModules.size() <= 20 && (data.allowedModules.size() == 0 || data.allowedModules[0] is string)))
+        && (!('inventoryScope' in data) || data.inventoryScope in ['all', 'selected_categories'])
+        && (!('allowedCategories' in data) || (data.allowedCategories is list && data.allowedCategories.size() <= 100 && (data.allowedCategories.size() == 0 || data.allowedCategories[0] is string)))
+        && (!('hideCostPrice' in data) || data.hideCostPrice is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -75,7 +92,8 @@ service cloud.firestore {
           'shopId', 'shopName', 'ownerUid', 'ownerName', 'ownerEmail',
           'ownerMobile', 'plan', 'subscriptionStatus', 'trialStartDate',
           'subscriptionStartDate', 'subscriptionEndDate', 'currentRatePkr',
-          'defaultCdPercent', 'createdAt', 'updatedAt'
+          'defaultCdPercent', 'rmbRatePkr', 'aedRatePkr', 'screenPermissions',
+          'createdAt', 'updatedAt'
         ])
         && data.shopId == shopId
         && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 160
@@ -90,6 +108,9 @@ service cloud.firestore {
         && data.subscriptionEndDate is string && data.subscriptionEndDate.size() <= 40
         && (!('currentRatePkr' in data) || (data.currentRatePkr is number && data.currentRatePkr >= 0 && data.currentRatePkr <= 100000))
         && (!('defaultCdPercent' in data) || (data.defaultCdPercent is number && data.defaultCdPercent >= 0 && data.defaultCdPercent <= 1000))
+        && (!('rmbRatePkr' in data) || (data.rmbRatePkr is number && data.rmbRatePkr >= 0 && data.rmbRatePkr <= 100000))
+        && (!('aedRatePkr' in data) || (data.aedRatePkr is number && data.aedRatePkr >= 0 && data.aedRatePkr <= 100000))
+        && (!('screenPermissions' in data) || data.screenPermissions is map)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -108,7 +129,7 @@ service cloud.firestore {
           'itemAmountRmb', 'itemWeightKg', 'batchFridgeRmb', 'batchTotalWeightKg',
           'fridgePerKgRmb', 'fridgeForItemRmb', 'totalCostRmb', 'purchaseRatePkr',
           'purchaseRateLocked', 'profitPercent', 'gPercent', 'purchaseCostPkr',
-          'purchaseTotalPkr', 'createdAt', 'updatedAt'
+          'purchaseTotalPkr', 'minStockLevel', 'createdAt', 'updatedAt'
         ])
         && data.id == itemId
         && data.shopId == shopId
@@ -145,19 +166,22 @@ service cloud.firestore {
         && (!('gPercent' in data) || (data.gPercent is number && data.gPercent >= 0))
         && (!('purchaseCostPkr' in data) || (data.purchaseCostPkr is number && data.purchaseCostPkr >= 0))
         && (!('purchaseTotalPkr' in data) || (data.purchaseTotalPkr is number && data.purchaseTotalPkr >= 0))
+        && (!('minStockLevel' in data) || (data.minStockLevel is number && data.minStockLevel >= 0))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidCustomer(data, shopId, customerId) {
       return data.keys().hasAll(['id', 'shopId', 'name', 'mobile', 'address', 'city', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'shopId', 'name', 'mobile', 'address', 'city', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'shopId', 'name', 'mobile', 'ptcl', 'address', 'city', 'allowAccess', 'createdAt', 'updatedAt'])
         && data.id == customerId
         && data.shopId == shopId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.mobile is string && data.mobile.size() >= 6 && data.mobile.size() <= 25
+        && (!('ptcl' in data) || (data.ptcl is string && data.ptcl.size() <= 30))
         && data.address is string && data.address.size() <= 300
         && data.city is string && data.city.size() <= 80
+        && (!('allowAccess' in data) || data.allowAccess is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -181,10 +205,11 @@ service cloud.firestore {
           'grandTotal', 'status', 'locked', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'shopId', 'invoiceNo', 'orderNo', 'date', 'recDate', 'counter',
-          'customerId', 'customerName', 'customerMobile', 'billingAddress',
-          'cdPercent', 'gPercent', 'items', 'goodsAmountTotal', 'courierCharges',
-          'grandTotal', 'status', 'locked', 'dispatchedAt', 'createdAt', 'updatedAt'
+          'id', 'shopId', 'invoiceNo', 'orderNo', 'date', 'recDate', 'dueDate',
+          'reminderDone', 'counter', 'customerId', 'customerName', 'customerMobile',
+          'billingAddress', 'cdPercent', 'gPercent', 'items', 'goodsAmountTotal',
+          'courierCharges', 'grandTotal', 'status', 'locked', 'dispatchedAt',
+          'createdAt', 'updatedAt'
         ])
         && data.id == invoiceId
         && data.shopId == shopId
@@ -192,6 +217,8 @@ service cloud.firestore {
         && data.orderNo is string && data.orderNo.size() >= 1 && data.orderNo.size() <= 40
         && data.date is string && data.date.size() <= 40
         && (!('recDate' in data) || (data.recDate is string && data.recDate.size() <= 40))
+        && (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 40))
+        && (!('reminderDone' in data) || data.reminderDone is bool)
         && (!('counter' in data) || (data.counter is string && data.counter.size() <= 64))
         && (!('customerId' in data) || (data.customerId is string && data.customerId.size() <= 128))
         && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
@@ -267,6 +294,35 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPurchaseOrder(data, shopId, poId) {
+      return data.keys().hasAll([
+          'id', 'shopId', 'poNo', 'date', 'followUpDate', 'supplierName',
+          'supplierMobile', 'status', 'items', 'totalEstimatedAmount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'shopId', 'poNo', 'date', 'followUpDate', 'supplierId',
+          'supplierName', 'supplierMobile', 'supplierAddress', 'status',
+          'followUpNote', 'items', 'totalEstimatedAmount', 'createdAt', 'updatedAt'
+        ])
+        && data.id == poId
+        && data.shopId == shopId
+        && data.poNo is string && data.poNo.size() >= 1 && data.poNo.size() <= 64
+        && data.date is string && data.date.size() <= 40
+        && data.followUpDate is string && data.followUpDate.size() <= 40
+        && (!('supplierId' in data) || (data.supplierId is string && data.supplierId.size() <= 128))
+        && data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 120
+        && data.supplierMobile is string && data.supplierMobile.size() <= 25
+        && (!('supplierAddress' in data) || (data.supplierAddress is string && data.supplierAddress.size() <= 300))
+        && data.status in ['DRAFT', 'ORDERED', 'FOLLOW_UP', 'PARTIAL_RECEIVED', 'RECEIVED', 'CANCELLED']
+        && (!('followUpNote' in data) || (data.followUpNote is string && data.followUpNote.size() <= 500))
+        && data.items is list && data.items.size() <= 200
+        && (data.items.size() == 0 || data.items[0] is map)
+        && data.totalEstimatedAmount is number && data.totalEstimatedAmount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidStockLoss(data, shopId, lossId) {
       return data.keys().hasAll(['id', 'shopId', 'skuId', 'skuName', 'itemUnit', 'quantity', 'date', 'createdAt'])
         && data.keys().hasOnly(['id', 'shopId', 'skuId', 'skuName', 'itemUnit', 'quantity', 'reason', 'date', 'createdAt'])
@@ -279,6 +335,110 @@ service cloud.firestore {
         && (!('reason' in data) || (data.reason is string && data.reason.size() <= 200))
         && data.date is string && data.date.size() <= 40
         && data.createdAt is timestamp;
+    }
+
+    function isValidShipment(data, shopId, shipmentId) {
+      return data.keys().hasAll([
+          'id', 'shopId', 'date', 'mode', 'boxCount', 'weightKg',
+          'supplierName', 'ratePerKg', 'amountPkr', 'status',
+          'partyItems', 'payments', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'shopId', 'date', 'mode', 'boxCount', 'weightKg',
+          'supplierId', 'supplierName', 'ratePerKg', 'amountPkr', 'status',
+          'partyItems', 'payments', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.id == shipmentId
+        && data.shopId == shopId
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 40
+        && data.mode in ['By Sea', 'By Air']
+        && data.boxCount is number && data.boxCount >= 0
+        && data.weightKg is number && data.weightKg >= 0
+        && (!('supplierId' in data) || (data.supplierId is string && data.supplierId.size() <= 128))
+        && data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 120
+        && data.ratePerKg is number && data.ratePerKg >= 0
+        && data.amountPkr is number && data.amountPkr >= 0
+        && data.status in ['In Transit', 'Arrived', 'Cleared', 'Delivered']
+        && data.partyItems is list && data.partyItems.size() <= 100
+        && (data.partyItems.size() == 0 || data.partyItems[0] is map)
+        && data.payments is list && data.payments.size() <= 100
+        && (data.payments.size() == 0 || data.payments[0] is map)
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKhataEntry(data, shopId, entryId) {
+      return data.keys().hasAll([
+          'id', 'shopId', 'customerId', 'date', 'account',
+          'detail', 'debit', 'credit', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'shopId', 'customerId', 'date', 'account', 'detail',
+          'debit', 'credit', 'entryKind', 'paymentMethod', 'createdAt', 'updatedAt'
+        ])
+        && data.id == entryId
+        && data.shopId == shopId
+        && data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 40
+        && data.account in ['LOCAL', 'CHINA', 'RMB', 'DIRHAM (AED)', 'CARRY']
+        && data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 300
+        && data.debit is number && data.debit >= 0
+        && data.credit is number && data.credit >= 0
+        && (!('entryKind' in data) || (data.entryKind is string && data.entryKind.size() <= 32))
+        && (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentReminder(data, shopId, reminderId) {
+      return data.keys().hasAll([
+          'id', 'shopId', 'partyName', 'phone', 'promisedDate',
+          'balancePkr', 'done', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'shopId', 'customerId', 'partyName', 'phone',
+          'promisedDate', 'balancePkr', 'note', 'done', 'doneAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == reminderId
+        && data.shopId == shopId
+        && (!('customerId' in data) || (data.customerId is string && data.customerId.size() <= 128))
+        && data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 120
+        && data.phone is string && data.phone.size() <= 25
+        && data.promisedDate is string && data.promisedDate.size() >= 1 && data.promisedDate.size() <= 40
+        && data.balancePkr is number && data.balancePkr >= 0
+        && (!('note' in data) || (data.note is string && data.note.size() <= 300))
+        && data.done is bool
+        && (!('doneAt' in data) || (data.doneAt is string && data.doneAt.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployeeCode(data, shopId, codeId) {
+      return data.keys().hasAll([
+          'id', 'shopId', 'code', 'employeeName', 'allowedModules',
+          'inventoryScope', 'allowedCategories', 'hideCostPrice',
+          'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'shopId', 'code', 'employeeName', 'allowedModules',
+          'inventoryScope', 'allowedCategories', 'hideCostPrice',
+          'active', 'createdAt', 'updatedAt'
+        ])
+        && data.id == codeId
+        && data.shopId == shopId
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 40
+        && data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 120
+        && data.allowedModules is list && data.allowedModules.size() <= 20
+        && (data.allowedModules.size() == 0 || data.allowedModules[0] is string)
+        && data.inventoryScope in ['all', 'selected_categories']
+        && data.allowedCategories is list && data.allowedCategories.size() <= 100
+        && (data.allowedCategories.size() == 0 || data.allowedCategories[0] is string)
+        && data.hideCostPrice is bool
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidPaymentProof(data, shopId, proofId) {
@@ -296,6 +456,49 @@ service cloud.firestore {
         && (!('screenshotDataUrl' in data) || (data.screenshotDataUrl is string && data.screenshotDataUrl.size() <= 350000))
         && data.status in ['pending', 'approved', 'rejected']
         && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 160))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCashAccount(data, shopId, accountId) {
+      return data.keys().hasAll([
+          'id', 'shopId', 'group', 'name', 'balancePkr',
+          'transactions', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'shopId', 'group', 'name', 'balancePkr',
+          'transactions', 'createdAt', 'updatedAt'
+        ])
+        && data.id == accountId
+        && data.shopId == shopId
+        && data.group in ['mzn_bank', 'bank_1', 'bank_2', 'bank_3', 'dasti', 'cash_1', 'cash_2']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.balancePkr is number
+        && data.transactions is list && data.transactions.size() <= 500
+        && (data.transactions.size() == 0 || data.transactions[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotRefundedExpense(data, shopId, expenseId) {
+      return data.keys().hasAll([
+          'id', 'shopId', 'date', 'paidTo', 'purpose',
+          'amountPkr', 'refunded', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'shopId', 'date', 'paidTo', 'purpose',
+          'amountPkr', 'refunded', 'refundedDate', 'note',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == expenseId
+        && data.shopId == shopId
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 40
+        && data.paidTo is string && data.paidTo.size() >= 1 && data.paidTo.size() <= 120
+        && data.purpose is string && data.purpose.size() >= 1 && data.purpose.size() <= 200
+        && data.amountPkr is number && data.amountPkr >= 0
+        && data.refunded is bool
+        && (!('refundedDate' in data) || (data.refundedDate is string && data.refundedDate.size() <= 40))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 300))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -382,7 +585,8 @@ service cloud.firestore {
           || (
             existing().ownerUid == request.auth.uid
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'shopName', 'ownerName', 'ownerMobile', 'currentRatePkr', 'defaultCdPercent', 'updatedAt'
+              'shopName', 'ownerName', 'ownerMobile', 'currentRatePkr',
+              'defaultCdPercent', 'rmbRatePkr', 'aedRatePkr', 'updatedAt'
             ])
           )
         );
@@ -426,8 +630,10 @@ service cloud.firestore {
           && incoming().id == existing().id
           && incoming().shopId == existing().shopId
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'mobile', 'address', 'city', 'updatedAt'])
-          && (isShopOwner(shopId) || isSuperAdmin());
+          && (
+            (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'mobile', 'ptcl', 'address', 'city', 'allowAccess', 'updatedAt']))
+            || (isShopOwner(shopId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'mobile', 'ptcl', 'address', 'city', 'updatedAt']))
+          );
         allow delete: if isValidId(shopId) && isValidId(customerId) && (isShopOwner(shopId) || isSuperAdmin());
       }
 
@@ -505,6 +711,24 @@ service cloud.firestore {
         allow delete: if isValidId(shopId) && isValidId(purchaseId) && (isShopOwner(shopId) || isSuperAdmin());
       }
 
+      match /purchaseOrders/{poId} {
+        allow get: if isValidId(shopId) && isValidId(poId) && (isShopOwner(shopId) || isSuperAdmin());
+        allow list: if isValidId(shopId) && (isShopOwner(shopId) || isSuperAdmin());
+        allow create: if isValidId(shopId) && isValidId(poId)
+          && isValidPurchaseOrder(incoming(), shopId, poId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isShopOwner(shopId) || isSuperAdmin());
+        allow update: if isValidId(shopId) && isValidId(poId)
+          && isValidPurchaseOrder(incoming(), shopId, poId)
+          && incoming().createdAt == existing().createdAt
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().updatedAt == request.time
+          && (isShopOwner(shopId) || isSuperAdmin());
+        allow delete: if isValidId(shopId) && isValidId(poId) && (isShopOwner(shopId) || isSuperAdmin());
+      }
+
       match /stockLosses/{lossId} {
         allow get: if isValidId(shopId) && isValidId(lossId) && (isShopOwner(shopId) || isSuperAdmin());
         allow list: if isValidId(shopId) && (isShopOwner(shopId) || isSuperAdmin());
@@ -514,6 +738,117 @@ service cloud.firestore {
           && (isShopOwner(shopId) || isSuperAdmin());
         allow update: if false;
         allow delete: if isValidId(shopId) && isValidId(lossId) && (isShopOwner(shopId) || isSuperAdmin());
+      }
+
+      match /shipments/{shipmentId} {
+        allow get: if isValidId(shopId) && isValidId(shipmentId) && (isShopOwner(shopId) || isSuperAdmin());
+        allow list: if isValidId(shopId) && (isShopOwner(shopId) || isSuperAdmin());
+        allow create: if isValidId(shopId) && isValidId(shipmentId)
+          && isValidShipment(incoming(), shopId, shipmentId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isShopOwner(shopId) || isSuperAdmin());
+        allow update: if isValidId(shopId) && isValidId(shipmentId)
+          && isValidShipment(incoming(), shopId, shipmentId)
+          && incoming().createdAt == existing().createdAt
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().updatedAt == request.time
+          && (isShopOwner(shopId) || isSuperAdmin());
+        allow delete: if isValidId(shopId) && isValidId(shipmentId) && (isShopOwner(shopId) || isSuperAdmin());
+      }
+
+      // Strictly Confidential Owner-Controlled Customer Khata Ledger
+      match /khataEntries/{entryId} {
+        allow get: if isValidId(shopId) && isValidId(entryId) && (isSuperAdmin() || hasScreenAllow(shopId, 'customerKhata'));
+        allow list: if isValidId(shopId) && (isSuperAdmin() || hasScreenAllow(shopId, 'customerKhata'));
+        allow create: if isValidId(shopId) && isValidId(entryId)
+          && isSuperAdmin()
+          && isValidKhataEntry(incoming(), shopId, entryId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(shopId) && isValidId(entryId)
+          && isSuperAdmin()
+          && isValidKhataEntry(incoming(), shopId, entryId)
+          && incoming().createdAt == existing().createdAt
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(shopId) && isValidId(entryId) && isSuperAdmin();
+      }
+
+      match /paymentReminders/{reminderId} {
+        allow get: if isValidId(shopId) && isValidId(reminderId) && (isShopOwner(shopId) || isSuperAdmin());
+        allow list: if isValidId(shopId) && (isShopOwner(shopId) || isSuperAdmin());
+        allow create: if isValidId(shopId) && isValidId(reminderId)
+          && isValidPaymentReminder(incoming(), shopId, reminderId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isShopOwner(shopId) || isSuperAdmin());
+        allow update: if isValidId(shopId) && isValidId(reminderId)
+          && isValidPaymentReminder(incoming(), shopId, reminderId)
+          && incoming().createdAt == existing().createdAt
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().updatedAt == request.time
+          && (isShopOwner(shopId) || isSuperAdmin());
+        allow delete: if isValidId(shopId) && isValidId(reminderId) && (isShopOwner(shopId) || isSuperAdmin());
+      }
+
+      match /employeeCodes/{codeId} {
+        allow get: if isValidId(shopId) && isValidId(codeId) && (isShopOwner(shopId) || isSuperAdmin());
+        allow list: if isValidId(shopId) && (isShopOwner(shopId) || isSuperAdmin());
+        allow create: if isValidId(shopId) && isValidId(codeId)
+          && isValidEmployeeCode(incoming(), shopId, codeId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isShopOwner(shopId) || isSuperAdmin());
+        allow update: if isValidId(shopId) && isValidId(codeId)
+          && isValidEmployeeCode(incoming(), shopId, codeId)
+          && incoming().createdAt == existing().createdAt
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().updatedAt == request.time
+          && (isShopOwner(shopId) || isSuperAdmin());
+        allow delete: if isValidId(shopId) && isValidId(codeId) && (isShopOwner(shopId) || isSuperAdmin());
+      }
+
+      // Admin-Allow Gated Amount In Hand (MZN Banks, Banks 1-3, Dasti, Cash 1-2)
+      match /cashAccounts/{accountId} {
+        allow get: if isValidId(shopId) && isValidId(accountId) && (isSuperAdmin() || hasScreenAllow(shopId, 'amountInHand'));
+        allow list: if isValidId(shopId) && (isSuperAdmin() || hasScreenAllow(shopId, 'amountInHand'));
+        allow create: if isValidId(shopId) && isValidId(accountId)
+          && isSuperAdmin()
+          && isValidCashAccount(incoming(), shopId, accountId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(shopId) && isValidId(accountId)
+          && isSuperAdmin()
+          && isValidCashAccount(incoming(), shopId, accountId)
+          && incoming().createdAt == existing().createdAt
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(shopId) && isValidId(accountId) && isSuperAdmin();
+      }
+
+      // Admin-Allow Gated Not Refunded Expense
+      match /notRefundedExpenses/{expenseId} {
+        allow get: if isValidId(shopId) && isValidId(expenseId) && (isSuperAdmin() || hasScreenAllow(shopId, 'notRefundedExpense'));
+        allow list: if isValidId(shopId) && (isSuperAdmin() || hasScreenAllow(shopId, 'notRefundedExpense'));
+        allow create: if isValidId(shopId) && isValidId(expenseId)
+          && isSuperAdmin()
+          && isValidNotRefundedExpense(incoming(), shopId, expenseId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(shopId) && isValidId(expenseId)
+          && isSuperAdmin()
+          && isValidNotRefundedExpense(incoming(), shopId, expenseId)
+          && incoming().createdAt == existing().createdAt
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(shopId) && isValidId(expenseId) && isSuperAdmin();
       }
 
       match /paymentProofs/{proofId} {

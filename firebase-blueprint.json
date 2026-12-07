@@ -2,7 +2,7 @@
   "entities": {
     "UserAccount": {
       "title": "UserAccount",
-      "description": "Shop user or Super Admin account metadata with security preferences and password recovery hash.",
+      "description": "Shop user, staff session, or Super Admin account metadata with security preferences and password recovery hash.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -16,6 +16,11 @@
         "pinHash": { "type": "string", "maxLength": 128 },
         "screenCaptureBlocked": { "type": "boolean" },
         "passwordHash": { "type": "string", "maxLength": 200 },
+        "employeeCode": { "type": "string", "maxLength": 40 },
+        "allowedModules": { "type": "array" },
+        "inventoryScope": { "type": "string", "enum": ["all", "selected_categories"] },
+        "allowedCategories": { "type": "array" },
+        "hideCostPrice": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -23,7 +28,7 @@
     },
     "Shop": {
       "title": "Shop",
-      "description": "Isolated tenant shop workspace with subscription plan and expiry dates.",
+      "description": "Isolated tenant shop workspace with subscription plan, currency rates, and expiry dates.",
       "type": "object",
       "properties": {
         "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
@@ -39,6 +44,9 @@
         "subscriptionEndDate": { "type": "string", "maxLength": 40 },
         "currentRatePkr": { "type": "number" },
         "defaultCdPercent": { "type": "number" },
+        "rmbRatePkr": { "type": "number" },
+        "aedRatePkr": { "type": "number" },
+        "screenPermissions": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -84,6 +92,7 @@
         "gPercent": { "type": "number" },
         "purchaseCostPkr": { "type": "number" },
         "purchaseTotalPkr": { "type": "number" },
+        "minStockLevel": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -91,15 +100,17 @@
     },
     "Customer": {
       "title": "Customer",
-      "description": "Customer Master record.",
+      "description": "Customer Master record with owner-controlled Khata access flag.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
         "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
         "name": { "type": "string", "minLength": 1, "maxLength": 120 },
         "mobile": { "type": "string", "minLength": 6, "maxLength": 25 },
+        "ptcl": { "type": "string", "maxLength": 30 },
         "address": { "type": "string", "maxLength": 300 },
         "city": { "type": "string", "maxLength": 80 },
+        "allowAccess": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -131,6 +142,8 @@
         "orderNo": { "type": "string", "minLength": 1, "maxLength": 40 },
         "date": { "type": "string", "maxLength": 40 },
         "recDate": { "type": "string", "maxLength": 40 },
+        "dueDate": { "type": "string", "maxLength": 40 },
+        "reminderDone": { "type": "boolean" },
         "counter": { "type": "string", "maxLength": 64 },
         "customerId": { "type": "string", "maxLength": 128 },
         "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
@@ -194,6 +207,29 @@
       },
       "required": ["id", "shopId", "supplierName", "purchaseInvoiceNo", "recPurDate", "items", "totalAmount", "createdAt", "updatedAt"]
     },
+    "PurchaseOrder": {
+      "title": "PurchaseOrder",
+      "description": "Purchase Order with low-stock restocking, new item ordering, follow-up tracking, and stock receive updates.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "poNo": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "date": { "type": "string", "maxLength": 40 },
+        "followUpDate": { "type": "string", "maxLength": 40 },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "supplierMobile": { "type": "string", "maxLength": 25 },
+        "supplierAddress": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["DRAFT", "ORDERED", "FOLLOW_UP", "PARTIAL_RECEIVED", "RECEIVED", "CANCELLED"] },
+        "followUpNote": { "type": "string", "maxLength": 500 },
+        "items": { "type": "array" },
+        "totalEstimatedAmount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "poNo", "date", "followUpDate", "supplierName", "supplierMobile", "status", "items", "totalEstimatedAmount", "createdAt", "updatedAt"]
+    },
     "StockLoss": {
       "title": "StockLoss",
       "description": "Lost or damaged inventory quantity entry.",
@@ -210,6 +246,89 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "shopId", "skuId", "skuName", "itemUnit", "quantity", "date", "createdAt"]
+    },
+    "Shipment": {
+      "title": "Shipment",
+      "description": "By Sea / By Air cargo shipment tracking with party item breakdown and payment history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "date": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "mode": { "type": "string", "enum": ["By Sea", "By Air"] },
+        "boxCount": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ratePerKg": { "type": "number" },
+        "amountPkr": { "type": "number" },
+        "status": { "type": "string", "enum": ["In Transit", "Arrived", "Cleared", "Delivered"] },
+        "partyItems": { "type": "array" },
+        "payments": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "date", "mode", "boxCount", "weightKg", "supplierName", "ratePerKg", "amountPkr", "status", "partyItems", "payments", "createdAt", "updatedAt"]
+    },
+    "KhataEntry": {
+      "title": "KhataEntry",
+      "description": "Confidential multi-currency customer ledger (LOCAL, CHINA, RMB, DIRHAM, CARRY) strictly restricted to verified Owner.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "date": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "account": { "type": "string", "enum": ["LOCAL", "CHINA", "RMB", "DIRHAM (AED)", "CARRY"] },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "debit": { "type": "number" },
+        "credit": { "type": "number" },
+        "entryKind": { "type": "string", "maxLength": 32 },
+        "paymentMethod": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "customerId", "date", "account", "detail", "debit", "credit", "createdAt", "updatedAt"]
+    },
+    "PaymentReminder": {
+      "title": "PaymentReminder",
+      "description": "Promised payment date reminder for party follow-up on Dashboard.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "promisedDate": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "balancePkr": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "done": { "type": "boolean" },
+        "doneAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "partyName", "phone", "promisedDate", "balancePkr", "done", "createdAt", "updatedAt"]
+    },
+    "EmployeeAccessCode": {
+      "title": "EmployeeAccessCode",
+      "description": "Subscription-gated Staff Access Code defining module, inventory category scope, and cost visibility.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "allowedModules": { "type": "array" },
+        "inventoryScope": { "type": "string", "enum": ["all", "selected_categories"] },
+        "allowedCategories": { "type": "array" },
+        "hideCostPrice": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "code", "employeeName", "allowedModules", "inventoryScope", "allowedCategories", "hideCostPrice", "active", "createdAt", "updatedAt"]
     },
     "PaymentProof": {
       "title": "PaymentProof",
@@ -244,12 +363,47 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["latestVersion", "buildNumber", "updatedAt"]
+    },
+    "CashAccount": {
+      "title": "CashAccount",
+      "description": "Amount In Hand account (MZN Banks, Bank 1-3, Dasti Person, Cash 1-2) with transaction ledger.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "group": { "type": "string", "enum": ["mzn_bank", "bank_1", "bank_2", "bank_3", "dasti", "cash_1", "cash_2"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "balancePkr": { "type": "number" },
+        "transactions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "group", "name", "balancePkr", "transactions", "createdAt", "updatedAt"]
+    },
+    "NotRefundedExpense": {
+      "title": "NotRefundedExpense",
+      "description": "Shop expense tracking refundable and non-refunded outflows with refunded status and date.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "date": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "paidTo": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "purpose": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "amountPkr": { "type": "number" },
+        "refunded": { "type": "boolean" },
+        "refundedDate": { "type": "string", "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "date", "paidTo", "purpose", "amountPkr", "refunded", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserAccount" },
-      "description": "Authenticated shop user and owner accounts isolated by UID."
+      "description": "Authenticated shop user, staff, and owner accounts isolated by UID."
     },
     "/shops/{shopId}": {
       "schema": { "$ref": "#/entities/Shop" },
@@ -279,9 +433,37 @@
       "schema": { "$ref": "#/entities/Purchase" },
       "description": "Purchase entries and supplier invoices."
     },
+    "/shops/{shopId}/purchaseOrders/{poId}": {
+      "schema": { "$ref": "#/entities/PurchaseOrder" },
+      "description": "Purchase orders for low-stock replenishment, new items, and follow-up tracking."
+    },
     "/shops/{shopId}/stockLosses/{lossId}": {
       "schema": { "$ref": "#/entities/StockLoss" },
       "description": "Damaged or lost stock adjustment entries."
+    },
+    "/shops/{shopId}/shipments/{shipmentId}": {
+      "schema": { "$ref": "#/entities/Shipment" },
+      "description": "By Sea / By Air cargo shipments, party item breakdowns, and payment history."
+    },
+    "/shops/{shopId}/khataEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/KhataEntry" },
+      "description": "Confidential customer Khata entries restricted exclusively to Super Admin / Owner."
+    },
+    "/shops/{shopId}/paymentReminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/PaymentReminder" },
+      "description": "Promised payment date alerts and follow-ups."
+    },
+    "/shops/{shopId}/employeeCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/EmployeeAccessCode" },
+      "description": "Subscription-gated employee access codes with category and module scopes."
+    },
+    "/shops/{shopId}/cashAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/CashAccount" },
+      "description": "Confidential Amount In Hand accounts and transaction histories gated by Admin Allow."
+    },
+    "/shops/{shopId}/notRefundedExpenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/NotRefundedExpense" },
+      "description": "Confidential Not Refunded Expense entries gated by Admin Allow."
     },
     "/shops/{shopId}/paymentProofs/{proofId}": {
       "schema": { "$ref": "#/entities/PaymentProof" },

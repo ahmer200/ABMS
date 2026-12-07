@@ -1191,6 +1191,102 @@ export function printReportHtml(params: {
   printViaHiddenIframe(html);
 }
 
+export function buildCustomerKhataWhatsAppText(params: {
+  customerName: string;
+  balancePkr: number;
+  asOfDate: string;
+  transactionCount: number;
+}): string {
+  return `Assalam-o-Alaikum ${params.customerName}, Your Balance is PKR ${formatMoneyPkr(params.balancePkr)} - ABMS - ${params.customerName} | Khata Summary - As of ${params.asOfDate} - ${params.transactionCount} Transactions`;
+}
+
+export async function shareCustomerKhataOnWhatsApp(params: {
+  customerName: string;
+  customerMobile?: string;
+  balancePkr: number;
+  asOfDate: string;
+  transactionCount: number;
+  subtitle: string;
+  headers: string[];
+  rows: Array<Array<string | number>>;
+  filename: string;
+}): Promise<WhatsAppSendOutcome> {
+  const rendered = await generateReportImageResult({
+    title: `${params.customerName} | Khata Summary`,
+    subtitle: `${params.subtitle} · Closing Balance: PKR ${formatMoneyPkr(params.balancePkr)}`,
+    headers: params.headers,
+    rows: params.rows,
+  });
+
+  const plainText = buildCustomerKhataWhatsAppText({
+    customerName: params.customerName,
+    balancePkr: params.balancePkr,
+    asOfDate: params.asOfDate,
+    transactionCount: params.transactionCount,
+  });
+
+  return deliverImageAndTextToWhatsApp({
+    rendered,
+    fileName: `${params.filename}_8K_HD.jpg`,
+    shareTitle: `ABMS - ${params.customerName} | Khata Summary`,
+    plainText,
+    customerMobile: params.customerMobile,
+  });
+}
+
+export function printCustomerKhataA4Html(params: {
+  title: string;
+  subtitle: string;
+  summaryLine: string;
+  headers: string[];
+  rows: Array<Array<string | number>>;
+}): void {
+  const thHtml = params.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('');
+  const tbHtml = params.rows
+    .map((r) => {
+      const first = String(r[0] ?? '').toUpperCase();
+      const isTotal = first.includes('TOTAL') || first.includes('CURRENT BALANCE') || first.includes('CLOSING');
+      const tds = r.map((c) => `<td>${escapeHtml(String(c ?? ''))}</td>`).join('');
+      return `<tr style="${isTotal ? 'background:#f5ecd5;font-weight:700;' : ''}">${tds}</tr>`;
+    })
+    .join('');
+
+  const html = `<!doctype html>
+  <html>
+  <head>
+    <meta charset="utf-8" />
+    <title>${escapeHtml(params.title)}</title>
+    <style>
+      @page { size: A4 portrait; margin: 12mm; }
+      body { font-family: Arial, sans-serif; color: #0A1428; font-size: 11px; margin: 0; }
+      .hdr { background:#0A1428; color:#FFD700; padding:12px 14px; display:flex; align-items:center; gap:12px; border-bottom: 3px solid #D4AF37; margin-bottom:10px; }
+      .hdr img { width:48px; height:48px; border-radius:50%; border:2px solid #D4AF37; }
+      .summary { background:#f8fafc; border:1px solid #D4AF37; padding:8px 10px; margin-bottom:10px; font-weight:700; }
+      table { width:100%; border-collapse:collapse; }
+      thead { display: table-header-group; }
+      th { background:#0A1428; color:#FFD700; border:1px solid #D4AF37; padding:6px; text-align:left; font-size:10px; }
+      td { border:1px solid #cbd5e1; padding:6px; font-size:10px; }
+      .ftr { margin-top:12px; border-top:1px solid #D4AF37; padding-top:6px; text-align:right; font-weight:700; color:#B48A19; font-size:10px; }
+    </style>
+  </head>
+  <body>
+    <div class="hdr">
+      <img src="${LOGO_ASSET_PATH}" alt="ABMS Logo" />
+      <div>
+        <div style="font-size:14px;font-weight:800">${APP_SHORT_NAME} - ${APP_FULL_NAME} | ${escapeHtml(BUSINESS_INFO.companyName)}</div>
+        <div style="font-size:12px;font-weight:700;color:#fff">${escapeHtml(params.title)}</div>
+        <div style="font-size:10px;color:#D4AF37">${escapeHtml(params.subtitle)}</div>
+      </div>
+    </div>
+    <div class="summary">${escapeHtml(params.summaryLine)}</div>
+    <table><thead><tr>${thHtml}</tr></thead><tbody>${tbHtml}</tbody></table>
+    <div class="ftr">${DEVELOPER_CREDIT}</div>
+  </body>
+  </html>`;
+
+  printViaHiddenIframe(html);
+}
+
 function escapeHtml(str: string): string {
   return str
     .replaceAll('&', '&amp;')

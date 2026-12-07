@@ -1,4 +1,6 @@
 import {
+  CashAccount,
+  DEFAULT_AED_RATE_PKR,
   DEFAULT_CD_PERCENT,
   DEFAULT_CURRENT_RATE_PKR,
   DEFAULT_G_PERCENT,
@@ -10,6 +12,7 @@ import {
   ShopDataset,
   SUPER_ADMIN_EMAIL,
   SUPER_ADMIN_MOBILE,
+  ThemeMode,
   UserAccount,
 } from '../types/abms';
 import { addDaysIsoDate, computeRmbCosting, generateId, todayIsoDate } from './crypto';
@@ -115,12 +118,106 @@ export async function saveAccountsRegistry(accounts: UserAccount[]): Promise<voi
   await idbSet(STORE_ACCOUNTS, 'all', accounts);
 }
 
+export function createDefaultCashAccounts(shopId: string): CashAccount[] {
+  const nowIso = new Date().toISOString();
+  return [
+    {
+      id: `cash_${shopId}_mzn_1`.slice(0, 64),
+      shopId,
+      group: 'mzn_bank',
+      name: 'Meezan Bank (AHMER IQBAL)',
+      balancePkr: 0,
+      transactions: [],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    {
+      id: `cash_${shopId}_bank_1`.slice(0, 64),
+      shopId,
+      group: 'bank_1',
+      name: 'Bank 1',
+      balancePkr: 0,
+      transactions: [],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    {
+      id: `cash_${shopId}_bank_2`.slice(0, 64),
+      shopId,
+      group: 'bank_2',
+      name: 'Bank 2',
+      balancePkr: 0,
+      transactions: [],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    {
+      id: `cash_${shopId}_bank_3`.slice(0, 64),
+      shopId,
+      group: 'bank_3',
+      name: 'Bank 3',
+      balancePkr: 0,
+      transactions: [],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    {
+      id: `cash_${shopId}_cash_1`.slice(0, 64),
+      shopId,
+      group: 'cash_1',
+      name: 'Cash 1 (Cash Hath Me 1)',
+      balancePkr: 0,
+      transactions: [],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    {
+      id: `cash_${shopId}_cash_2`.slice(0, 64),
+      shopId,
+      group: 'cash_2',
+      name: 'Cash 2 (Cash Hath Me 2)',
+      balancePkr: 0,
+      transactions: [],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ];
+}
+
+export function normalizeShopDataset(ds: ShopDataset): ShopDataset {
+  const rawCash = Array.isArray(ds.cashAccounts) ? ds.cashAccounts : [];
+  return {
+    ...ds,
+    shop: {
+      ...ds.shop,
+      rmbRatePkr: ds.shop.rmbRatePkr ?? ds.shop.currentRatePkr ?? DEFAULT_CURRENT_RATE_PKR,
+      aedRatePkr: ds.shop.aedRatePkr ?? DEFAULT_AED_RATE_PKR,
+      screenPermissions: ds.shop.screenPermissions ?? {},
+    },
+    inventory: Array.isArray(ds.inventory) ? ds.inventory : [],
+    customers: Array.isArray(ds.customers) ? ds.customers : [],
+    suppliers: Array.isArray(ds.suppliers) ? ds.suppliers : [],
+    invoices: Array.isArray(ds.invoices) ? ds.invoices : [],
+    creditNotes: Array.isArray(ds.creditNotes) ? ds.creditNotes : [],
+    purchases: Array.isArray(ds.purchases) ? ds.purchases : [],
+    purchaseOrders: Array.isArray(ds.purchaseOrders) ? ds.purchaseOrders : [],
+    stockLosses: Array.isArray(ds.stockLosses) ? ds.stockLosses : [],
+    paymentProofs: Array.isArray(ds.paymentProofs) ? ds.paymentProofs : [],
+    shipments: Array.isArray(ds.shipments) ? ds.shipments : [],
+    khataEntries: Array.isArray(ds.khataEntries) ? ds.khataEntries : [],
+    paymentReminders: Array.isArray(ds.paymentReminders) ? ds.paymentReminders : [],
+    employeeCodes: Array.isArray(ds.employeeCodes) ? ds.employeeCodes : [],
+    cashAccounts: rawCash.length > 0 ? rawCash : createDefaultCashAccounts(ds.shop.shopId),
+    notRefundedExpenses: Array.isArray(ds.notRefundedExpenses) ? ds.notRefundedExpenses : [],
+  };
+}
+
 export async function loadShopDataset(shopId: string): Promise<ShopDataset | null> {
   const idbVal = await idbGet<ShopDataset>(STORE_DATASETS, shopId);
-  if (idbVal) return idbVal;
+  if (idbVal) return normalizeShopDataset(idbVal);
   try {
     const raw = localStorage.getItem(`${LS_SHOP_PREFIX}${shopId}`);
-    if (raw) return JSON.parse(raw) as ShopDataset;
+    if (raw) return normalizeShopDataset(JSON.parse(raw) as ShopDataset);
   } catch {
     // ignore
   }
@@ -128,12 +225,13 @@ export async function loadShopDataset(shopId: string): Promise<ShopDataset | nul
 }
 
 export async function saveShopDataset(dataset: ShopDataset): Promise<void> {
+  const normalized = normalizeShopDataset(dataset);
   try {
-    localStorage.setItem(`${LS_SHOP_PREFIX}${dataset.shop.shopId}`, JSON.stringify(dataset));
+    localStorage.setItem(`${LS_SHOP_PREFIX}${normalized.shop.shopId}`, JSON.stringify(normalized));
   } catch {
     // ignore
   }
-  await idbSet(STORE_DATASETS, dataset.shop.shopId, dataset);
+  await idbSet(STORE_DATASETS, normalized.shop.shopId, normalized);
 }
 
 export async function loadAllLocalShops(): Promise<ShopDataset[]> {
@@ -143,7 +241,7 @@ export async function loadAllLocalShops(): Promise<ShopDataset[]> {
       try {
         const tx = database.transaction(STORE_DATASETS, 'readonly');
         const req = tx.objectStore(STORE_DATASETS).getAll();
-        req.onsuccess = () => resolve((req.result as ShopDataset[]) || []);
+        req.onsuccess = () => resolve(((req.result as ShopDataset[]) || []).map(normalizeShopDataset));
         req.onerror = () => resolve([]);
       } catch {
         resolve([]);
@@ -157,13 +255,31 @@ export async function loadAllLocalShops(): Promise<ShopDataset[]> {
     if (k && k.startsWith(LS_SHOP_PREFIX)) {
       try {
         const raw = localStorage.getItem(k);
-        if (raw) fallback.push(JSON.parse(raw) as ShopDataset);
+        if (raw) fallback.push(normalizeShopDataset(JSON.parse(raw) as ShopDataset));
       } catch {
         // ignore
       }
     }
   }
   return fallback;
+}
+
+export function loadThemeMode(): ThemeMode {
+  try {
+    const raw = localStorage.getItem('abms_theme_mode_v1');
+    if (raw === 'day') return 'day';
+  } catch {
+    // ignore
+  }
+  return 'night';
+}
+
+export function saveThemeMode(mode: ThemeMode): void {
+  try {
+    localStorage.setItem('abms_theme_mode_v1', mode);
+  } catch {
+    // ignore
+  }
 }
 
 export async function loadSyncQueue(): Promise<PendingSyncOperation[]> {
@@ -350,8 +466,10 @@ export function createStarterShopDataset(shop: Shop): ShopDataset {
     shopId: shop.shopId,
     name: 'Al-Madina Jewellers',
     mobile: '+923002145678',
+    ptcl: '022-2781234',
     address: 'Sarafa Bazar, Shop #14',
-    city: 'Hyderabad',
+    city: 'BHP',
+    allowAccess: true,
     createdAt: nowIso,
     updatedAt: nowIso,
   };
@@ -372,8 +490,15 @@ export function createStarterShopDataset(shop: Shop): ShopDataset {
     invoices: [],
     creditNotes: [],
     purchases: [],
+    purchaseOrders: [],
     stockLosses: [],
     paymentProofs: [],
+    shipments: [],
+    khataEntries: [],
+    paymentReminders: [],
+    employeeCodes: [],
+    cashAccounts: createDefaultCashAccounts(shop.shopId),
+    notRefundedExpenses: [],
   };
 }
 

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { FileSpreadsheet, FileText, MessageCircle, Printer } from 'lucide-react';
+import { MonthlyPaymentsCard } from '../components/MonthlyPaymentsCard';
 import { WhatsAppShareModal } from '../components/WhatsAppShareModal';
 import { useAbms } from '../context/AbmsContext';
 import { BUSINESS_INFO, ItemUnit } from '../types/abms';
@@ -412,6 +413,10 @@ export const ReportsView: React.FC = () => {
           </button>
         </div>
       )}
+
+      {/* Monthly Payments Total Card (Gated by Admin Allow) */}
+      <MonthlyPaymentsCard />
+
       {/* Report Type Selector */}
       <div className="rounded-xl border border-[#D4AF37]/40 bg-[#12233F] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -2,7 +2,8 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import express, { Request, Response } from 'express';
+import express from 'express';
+import type { Request, Response } from 'express';
 
 const PORT = Number(process.env.PORT) || 3000;
 const PRO_OWNER_EMAIL = 'ahmer.iqbal.khan@gmail.com';
